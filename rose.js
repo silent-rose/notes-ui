@@ -63,7 +63,7 @@ for(let i=0;i<N;i++){const c=i%W;tdis[i]=8.7+(1-c/W)*1.8+hash(i+11)*0.5;pv[i]=10
 const GX=W/2,GY=H*0.48,Z=new Float32Array(N);
 for(let i=0;i<N;i++){const c=i%W,r=(i/W)|0,dx=(c-GX)/(W*0.5),dy=(r-GY)/(H*0.5),q=1-dx*dx-dy*dy;Z[i]=Math.sqrt(Math.max(0,q))*0.7+0.2*tone[i];}
 const CORE=i=>{const c=i%W,r=(i/W)|0;return Math.hypot(c-CX,(r-CY)*2.1)<5.2};
-const LOOP=13.6;
+const LOOP=13.6,TS=13.6/11.4;  // läuft etwa 2 s kürzer, gleicher Ablauf
 const scr=new Int16Array(N);let t0=performance.now();
 function draw(t){
   octx.clearRect(0,0,Wp,Hp);octx.textBaseline='middle';
@@ -135,7 +135,7 @@ function draw(t){
   }
 }
 function loop(now){
-  let t=(now-t0)/1000;if(t>LOOP){finish();return;}
+  let t=(now-t0)/1000*TS;if(t>LOOP){finish();if(t>LOOP+1.2)return;}
   draw(t);
   // Glow: verkleinerte, weichgezeichnete Kopie additiv darüberlegen
   ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,cv.width,cv.height);
@@ -147,9 +147,10 @@ function loop(now){
   raf=requestAnimationFrame(loop);
 }
 let raf=0,done=false;
-function finish(){if(done)return;done=true;cancelAnimationFrame(raf);stage.removeEventListener('pointerdown',finish);removeEventListener('keydown',onKey);removeEventListener('resize',resize);ctx.clearRect(0,0,cv.width,cv.height);glow.style.opacity=0;onDone&&onDone();}
-function onKey(e){if(e.key==='Enter'||e.key===' '||e.key==='Escape')finish();}
-stage.addEventListener('pointerdown',finish);addEventListener('keydown',onKey);
+function finish(){if(done)return;done=true;
+  // weich ausblenden statt hart abschneiden; die Animation läuft dabei weiter
+  cv.style.transition='opacity .9s ease,filter .9s ease';cv.style.opacity='0';cv.style.filter='blur(3px)';glow.style.opacity=0;
+  setTimeout(()=>{cancelAnimationFrame(raf);removeEventListener('resize',resize);ctx.clearRect(0,0,cv.width,cv.height);onDone&&onDone();},950);}
 addEventListener('resize',resize);resize();t0=performance.now();raf=requestAnimationFrame(loop);
 return finish;
 

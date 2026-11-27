@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const APPV = '3.0.0';
+  const APPV = '3.2.0';
   const LOCK_MS = 60000;
   const $ = id => document.getElementById(id);
   const view = $('view'), scroller = $('scroll'), toast = $('toast');
@@ -9,7 +9,7 @@
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
-      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+      if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
     }
     for (const k of kids) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(String(k)));
     return e;
@@ -22,6 +22,8 @@
     doc: '<svg width="26" height="28" viewBox="0 0 18 20" aria-hidden="true"><path d="M3 1.5h7.5l4.5 4.5v12.5H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.5 1.5V6H15" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
     files: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4 16l4.5-4.5 3.5 3.5 2-2L18 17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
     moon: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    orbit: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="3" fill="currentColor"/><ellipse cx="11" cy="11" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="1.3" transform="rotate(-18 11 11)"/><circle cx="18.6" cy="8.4" r="1.6" fill="#e8b75a"/></svg>',
+    kaaba: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7l7-3 7 3v9l-7 3-7-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M4 9.5l7 3 7-3" fill="none" stroke="#e6b450" stroke-width="1.6"/><path d="M11 12.5V19" stroke="currentColor" stroke-width="1.2"/></svg>',
     sun: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
   };
   let tt; function say(m, ms) { toast.textContent = m; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), ms || 2400); }
@@ -58,9 +60,8 @@
   $('updNo').onclick = () => {
     $('upd').hidden = true; updateBlocked = true;
     if (Vault.open) { lock(); return; }
-    show(h('div', { class: 'center' }, svg(ICON.lockBig), h('h2', {}, 'Nicht entsperren'),
-      h('p', {}, 'Jemand hat das Labor auf GitHub verändert, ohne dass du es warst.'),
-      h('p', {}, 'Schließ die App. Prüf auf GitHub die Commits, sichere dein Konto (Passwort, Passkey) und schalte Pages aus. Gib deine Passphrase erst wieder ein, wenn alles geklärt ist.')));
+    const t = $('txt'); t.querySelectorAll('input').forEach(i => i.closest('.tl') && i.closest('.tl').remove());
+    for (const [c, m] of [['t-err', 'NICHT ENTSPERREN: Jemand hat das Labor auf GitHub verändert, ohne dass du es warst.'], ['t-note', 'Schließ die App. Prüf auf GitHub die Commits, sichere dein Konto (Passwort, Passkey) und schalte Pages aus. Gib deine Passphrase erst wieder ein, wenn alles geklärt ist.']]) { const d = document.createElement('div'); d.className = 'tl ' + c; d.textContent = m; t.append(d); }
     $('dockwrap').hidden = true;
   };
 
@@ -84,17 +85,22 @@
     if (document.visibilityState !== 'hidden') { if (!Vault.open) document.body.classList.remove('veil'); return; }
     if (Date.now() < externalUntil) return;            // Foto-Auswahl / Teilen offen
     document.body.classList.add('veil');
-    if (Vault.open) lock(); else view.querySelectorAll('input').forEach(i => { i.value = ''; });
+    if (Vault.open) lock(); else document.querySelectorAll('#view input, #txt input').forEach(i => { i.value = ''; });
   });
 
   /* ---------- Start: Rose, dann Labor ---------- */
   playRose(afterRose);
   async function afterRose() {
-    $('stage').hidden = true; $('bar').hidden = true; $('appv').hidden = false;
-    grain();
     let ex = false;
-    try { ex = await Vault.exists(); } catch (_) { show(h('div', { class: 'center' }, h('h2', {}, 'Speicher nicht verfügbar'), h('p', {}, 'Bitte nicht im privaten Modus öffnen.'))); return; }
-    ex ? lockView() : introView();
+    try { ex = await Vault.exists(); }
+    catch (_) { const t = $('txt'); t.className = 'term'; t.append(document.createTextNode('\nFEHLER: Speicher nicht verfügbar. Bitte nicht im privaten Modus öffnen.')); return; }
+    Term.run({
+      exists: ex, standalone: standalone(), bits: Vault.BITS,
+      newPass: () => Vault.newPassphrase(), norm: Vault.norm,
+      unlock: p => Vault.unlock(p), create: p => Vault.create(p), importText: (t, p) => Vault.importText(t, p),
+      exportBackup, pickBackup, updateBlocked: () => updateBlocked, showUpdate: () => { $('upd').hidden = false; },
+      onOpen: () => { $('stage').hidden = true; $('bar').hidden = true; document.body.classList.remove('t-out'); $('appv').hidden = false; $('appv').classList.add('t-in'); grain(); homeView(); }
+    });
   }
   function grain() {
     const c = $('grain'), x = c.getContext('2d'); c.width = 600; c.height = 1300;
@@ -104,15 +110,7 @@
   const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const tabWarn = () => standalone() ? null : h('div', { class: 'warn' }, 'Du bist im normalen Safari-Tab. Füg das Labor über Teilen → „Zum Home-Bildschirm“ hinzu und öffne es nur von dort – sonst darf Safari die Daten nach 7 Tagen löschen.');
 
-  /* ---------- Einrichten (Labor) ---------- */
-  function introView() {
-    $('dockwrap').hidden = true;
-    show(h('div', { class: 'center' }, svg(ICON.lockBig), h('h2', {}, 'Willkommen im Labor'),
-      h('p', {}, 'Ein Ort nur für dich. Alles bleibt verschlüsselt auf diesem Gerät.')),
-      tabWarn(),
-      h('button', { class: 'btn', type: 'button', onclick: () => passView(Vault.newPassphrase(), createMain) }, 'Labor einrichten'),
-      h('button', { class: 'btn ghost', type: 'button', onclick: pickBackup }, 'Backup einspielen'));
-  }
+  /* ---------- Passphrase zeigen + Kontrolle (Dateien-Raum, Passphrase ändern) ---------- */
   // zeigt eine neue Passphrase, dann Kontrolle, dann onOk(pass)
   function passView(pass, onOk, title, extra) {
     show(h('div', { class: 'head' }, h('div', {}, h('h1', {}, title || 'Deine Passphrase'), h('p', {}, '6 Wörter · rund ' + Vault.BITS + ' Bit Zufall'))),
@@ -133,31 +131,6 @@
       h('button', { class: 'btn ghost', type: 'button', onclick: () => passView(pass, onOk, title) }, 'Nochmal zeigen'));
     f.focus();
   }
-  async function createMain(pass) {
-    const r = await Vault.create(pass);
-    homeView(); say('Labor eingerichtet · Argon2id ' + r.m / 1024 + ' MiB · ' + (r.ms / 1000).toFixed(1) + ' s');
-  }
-
-  /* ---------- Sperrbildschirm ---------- */
-  function lockView(msg) {
-    $('dockwrap').hidden = true;
-    const f = passField('Passphrase'), err = h('div', { class: 'err' }, msg || ''), b = h('button', { class: 'btn', type: 'button' }, 'Öffnen');
-    const go = async () => {
-      if (updateBlocked) { $('upd').hidden = false; return; }
-      if (!f.value.trim()) return;
-      const v = f.value; busyBtn(b, 'Entschlüssele …');
-      try { await Vault.unlock(v); f.value = ''; homeView(); }
-      catch (e) {
-        err.textContent = e.message === 'falsch' ? 'Falsche Passphrase.' : e.message === 'mem' ? 'Zu wenig Arbeitsspeicher – andere Apps schließen.' : 'Fehler: ' + e.message;
-        b.disabled = false; b.textContent = 'Öffnen'; f.select();
-      }
-    };
-    b.onclick = go; f.onkeydown = e => { if (e.key === 'Enter') go(); };
-    show(h('div', { class: 'center' }, svg(ICON.lockBig), h('h2', {}, 'Labor'), h('p', {}, 'Gib deine Passphrase ein.')),
-      tabWarn(), f, err, b,
-      h('div', { class: 'links' }, h('button', { type: 'button', onclick: exportBackup }, 'Backup sichern'), h('button', { type: 'button', onclick: pickBackup }, 'Backup einspielen')),
-      h('div', { class: 'ver' }, 'Version ' + APPV));
-  }
 
   /* ---------- Backup (nur verschlüsselte Daten, im gesperrten Zustand) ---------- */
   async function exportBackup() {
@@ -171,25 +144,17 @@
     } catch (e) { if (e.name !== 'AbortError') say('Backup fehlgeschlagen: ' + e.message); }
     externalUntil = 0;
   }
-  function pickBackup() { externalUntil = Date.now() + 120000; $('inBackup').value = ''; $('inBackup').click(); }
-  $('inBackup').addEventListener('change', async e => {
-    externalUntil = 0;
-    const f = e.target.files && e.target.files[0]; if (!f) return;
-    if (f.size > 20 * 1048576) { say('Datei zu groß.'); return; }
-    const text = await f.text(), had = await Vault.exists();
-    const pf = passField('Passphrase des Backups'), err = h('div', { class: 'err' }), b = h('button', { class: 'btn', type: 'button' }, 'Einspielen');
-    const go = async () => {
-      if (updateBlocked) { $('upd').hidden = false; return; }
-      busyBtn(b, 'Prüfe Backup …');
-      try { await Vault.importText(text, pf.value); pf.value = ''; homeView(); say('Backup eingespielt.'); }
-      catch (x) { err.textContent = x.message === 'falsch' ? 'Falsche Passphrase.' : 'Fehler: ' + x.message; b.disabled = false; b.textContent = 'Einspielen'; }
-    };
-    b.onclick = go; pf.onkeydown = ev => { if (ev.key === 'Enter') go(); };
-    show(h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Backup einspielen'), h('p', {}, f.name))),
-      had ? h('div', { class: 'warn' }, 'Achtung: Der Labor-Tresor auf diesem Gerät wird durch das Backup ersetzt.') : null,
-      pf, err, b, h('button', { class: 'btn ghost', type: 'button', onclick: () => location.reload() }, 'Abbrechen'));
-    pf.focus();
-  });
+  // Backup-Datei wählen → { name, text } oder null
+  function pickBackup() {
+    return new Promise(res => {
+      const inp = $('inBackup'); externalUntil = Date.now() + 120000; inp.value = '';
+      let done = false; const fin = v => { if (done) return; done = true; externalUntil = 0; res(v); };
+      inp.onchange = async e => { const f = e.target.files && e.target.files[0]; if (!f) return fin(null); if (f.size > 20 * 1048576) { say('Datei zu groß.'); return fin(null); } fin({ name: f.name, text: await f.text() }); };
+      inp.oncancel = () => fin(null);
+      addEventListener('focus', function back() { removeEventListener('focus', back); setTimeout(() => { if (!inp.files || !inp.files.length) fin(null); }, 1200); });
+      inp.click();
+    });
+  }
 
   /* ---------- Leiste ---------- */
   let screen = 'home';
@@ -214,7 +179,7 @@
     return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
   }
   function homeView(toNotes) {
-    screen = 'home'; killHero(); freeUrls(); dock(toNotes ? 'notes' : 'home');
+    screen = 'home'; killHero(); stopArt(); freeUrls(); dock(toNotes ? 'notes' : 'home');
     const hr = new Date().getHours();
     const greet = hr < 5 ? 'Gute Nacht.' : hr < 11 ? 'Guten Morgen.' : hr < 17 ? 'Hallo.' : hr < 22 ? 'Guten Abend.' : 'Gute Nacht.';
     const modeBtn = h('button', { class: 'mode', type: 'button', 'aria-label': 'Stimmung wechseln' }, svg(mode === 'abend' ? ICON.moon : ICON.sun));
@@ -228,6 +193,11 @@
     const filesCard = h('button', { class: 'row', type: 'button', onclick: filesView },
       h('span', { class: 'ic' }, svg(ICON.files)),
       h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Dateien'), h('span', { class: 'pv' }, FileVault.isOpen() ? 'offen' : 'eigener Raum · eigenes Passwort')),
+      h('span', { class: 'dt' }, '›'));
+    const ab = aboData(), aSum = ab.reduce((n, a) => n + aboMonthly(a), 0);
+    const aboCard = h('button', { class: 'row', type: 'button', onclick: aboView },
+      h('span', { class: 'ic' }, svg(ICON.orbit)),
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Abos'), h('span', { class: 'pv' }, ab.length ? eur(aSum) + ' pro Monat · ' + ab.length + (ab.length === 1 ? ' Abo' : ' Abos') : 'Was dich jeden Monat kostet')),
       h('span', { class: 'dt' }, '›'));
     const sec = h('div', { class: 'sec' }, h('h2', {}, 'Notizen'), h('button', { type: 'button', onclick: () => { search.hidden = false; q.focus(); } }, svg(ICON.search), 'Suchen'));
     function renderList() {
@@ -246,7 +216,7 @@
     q.addEventListener('input', renderList);
     show(h('header', { class: 'hi' }, h('div', {}, h('h1', {}, greet), h('p', {}, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))),
       h('div', { class: 'tr' }, modeBtn, h('span', { class: 'safe' }, svg(ICON.lockS), 'geschützt'))),
-      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), filesCard, sec, search, list);
+      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), h('div', { class: 'list' }, aboCard, filesCard), sec, search, list);
     renderList();
     const play = () => { killHero(); glowc.classList.remove('on'); void glowc.offsetWidth; glowc.classList.add('on'); stopHero = Heroes.start(canvas, 'haende', { glow: MODES[mode].glow }); };
     canvas.onclick = play; requestAnimationFrame(play);
@@ -284,7 +254,7 @@
   let urls = [];
   const freeUrls = () => { urls.forEach(u => URL.revokeObjectURL(u)); urls = []; };
   async function filesView() {
-    screen = 'files'; killHero(); dock('');
+    screen = 'files'; killHero(); stopArt(); dock('');
     const back = h('button', { class: 'back', type: 'button', onclick: () => homeView() }, '‹ Start');
     let ex = false; try { ex = await FileVault.exists(); } catch (_) {}
     if (FileVault.isOpen()) return roomOpen(back);
@@ -399,12 +369,90 @@
     externalUntil = 0;
   };
 
+  /* ---------- Gemeinsames für die neuen Räume ---------- */
+  let art = null; const stopArt = () => { if (art) { art.stop(); art = null; } };
+  const eur = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  const DAY = 86400000;
+  const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  function heroArt(K, cls) {
+    const cv = h('canvas', { class: 'art ' + (cls || ''), 'aria-hidden': 'true' });
+    const wrap = h('div', { class: 'artwrap' }, cv);
+    requestAnimationFrame(() => { stopArt(); art = Art.start(cv, K); });
+    cv.onclick = () => art && art.replay();
+    return wrap;
+  }
+  function roomHead(title, sub, extra) { return h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), h('p', {}, sub)), extra || null); }
+  const backBtn = () => h('button', { class: 'back', type: 'button', onclick: () => { stopArt(); homeView(); } }, '‹ Start');
+
+  /* ---------- Abos ---------- */
+  const ABO_COL = { rose: [226, 70, 136], gold: [236, 186, 96], lila: [176, 124, 236], kupfer: [222, 128, 88], perle: [236, 218, 232], wein: [170, 40, 92] };
+  const CYC = { m: 'monatlich', y: 'jährlich', w: 'wöchentlich' };
+  const aboData = () => { const d = Vault.data; if (!Array.isArray(d.abos)) d.abos = []; return d.abos; };
+  function aboNext(a) {
+    const today = dayStart(Date.now()); let d = dayStart(a.start);
+    for (let n = 0; d < today && n < 2000; n++) { if (a.cyc === 'w') d.setDate(d.getDate() + 7); else if (a.cyc === 'y') d.setFullYear(d.getFullYear() + 1); else d.setMonth(d.getMonth() + 1); }
+    const prev = new Date(d); if (a.cyc === 'w') prev.setDate(prev.getDate() - 7); else if (a.cyc === 'y') prev.setFullYear(prev.getFullYear() - 1); else prev.setMonth(prev.getMonth() - 1);
+    const days = Math.round((d - today) / DAY), len = Math.max(1, (d - prev) / DAY);
+    return { at: d, days, phase: clamp01(1 - days / len) };
+  }
+  const hashStr = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 9973; return h / 9973 * Math.PI * 2; };
+  const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  const aboMonthly = a => a.cyc === 'y' ? a.price / 12 : a.cyc === 'w' ? a.price * 52 / 12 : a.price;
+  const whenText = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : 'in ' + n + ' Tagen';
+  function aboView() {
+    screen = 'abos'; killHero(); stopArt(); dock('');
+    const list = aboData().map(a => ({ ...a, ...aboNext(a), monthly: aboMonthly(a), rgb: Object.hasOwn(ABO_COL, a.col) ? ABO_COL[a.col] : ABO_COL.rose, seed: hashStr(a.id) })).sort((a, b) => a.days - b.days);
+    const sum = list.reduce((s, a) => s + a.monthly, 0);
+    const K = Art.orbit(list);
+    const sumCard = h('div', { class: 'rsum' },
+      h('div', { class: 'big' }, eur(sum)), h('div', { class: 'lbl' }, 'pro Monat'),
+      h('div', { class: 'qchips' }, h('span', {}, 'im Jahr ', h('b', {}, eur(sum * 12))), h('span', {}, 'Abos ', h('b', {}, String(list.length)))));
+    const rows = h('div', { class: 'rlist' });
+    if (!list.length) rows.append(h('div', { class: 'empty' }, 'Noch keine Abos. Tipp auf „Abo hinzufügen“.'));
+    for (const a of list) rows.append(h('button', { class: 'rrow' + (a.days <= 3 ? ' soon' : ''), type: 'button', onclick: () => aboEdit(a.id) },
+      h('i', { class: 'dot', style: 'background:rgb(' + a.rgb.join(',') + ');box-shadow:0 0 10px rgba(' + a.rgb.join(',') + ',.6)' }),
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, a.name), h('span', { class: 'pv' }, eur(a.price) + ' ' + CYC[a.cyc] + (a.note ? ' · ' + a.note : ''))),
+      h('span', { class: 'rt' }, h('b', {}, whenText(a.days)), h('small', {}, a.at.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })))));
+    show(h('div', { class: 'room r-abo' }, backBtn(), roomHead('Abos', 'Jeder Planet ist ein Abo · der mit dem Ring ist als Nächstes dran'),
+      heroArt(K, 'orbit'), sumCard,
+      h('div', { class: 'sec' }, h('h2', {}, 'Nächste Abbuchungen')), rows,
+      h('button', { class: 'btn', type: 'button', onclick: () => aboEdit(null) }, '+ Abo hinzufügen')));
+  }
+  function aboEdit(id) {
+    stopArt(); screen = 'abo-edit';
+    const all = aboData(), a = id ? all.find(x => x.id === id) : { id: uid(), name: '', price: 0, cyc: 'm', start: iso(Date.now()), col: 'rose', note: '' };
+    const name = h('input', { class: 'field', placeholder: 'Name, z. B. Spotify', value: a.name, maxlength: '40' });
+    const price = h('input', { class: 'field', placeholder: 'Preis in €', inputmode: 'decimal', value: a.price ? String(a.price).replace('.', ',') : '' });
+    const start = h('input', { class: 'field', type: 'date', value: a.start });
+    const note = h('input', { class: 'field', placeholder: 'Notiz, z. B. kündbar bis 1. März', value: a.note || '', maxlength: '60' });
+    let cyc = a.cyc, col = a.col;
+    const seg = h('div', { class: 'seg wide' });
+    const drawSeg = () => { seg.textContent = ''; for (const k of ['m', 'y', 'w']) seg.append(h('button', { type: 'button', class: k === cyc ? 'on' : '', onclick: () => { cyc = k; drawSeg(); } }, CYC[k])); };
+    const cols = h('div', { class: 'cols' });
+    const drawCols = () => { cols.textContent = ''; for (const [k, c] of Object.entries(ABO_COL)) cols.append(h('button', { type: 'button', class: k === col ? 'on' : '', 'aria-label': k, style: 'background:rgb(' + c.join(',') + ')', onclick: () => { col = k; drawCols(); } })); };
+    drawSeg(); drawCols();
+    const save = h('button', { class: 'btn', type: 'button' }, 'Speichern');
+    save.onclick = async () => {
+      const p = parseFloat(price.value.replace(',', '.'));
+      if (!name.value.trim() || !(p > 0)) { say('Name und Preis fehlen'); return; }
+      Object.assign(a, { name: name.value.trim(), price: Math.round(p * 100) / 100, cyc, col, start: start.value || iso(Date.now()), note: note.value.trim() });
+      if (!id) all.push(a); await Vault.save(); aboView();
+    };
+    const del = id ? h('button', { class: 'btn ghost', type: 'button', onclick: async () => { all.splice(all.indexOf(a), 1); await Vault.save(); aboView(); } }, 'Löschen') : null;
+    show(h('div', { class: 'room r-abo' }, h('button', { class: 'back', type: 'button', onclick: aboView }, '‹ Abos'),
+      roomHead(id ? 'Abo bearbeiten' : 'Neues Abo', 'Bleibt verschlüsselt im Labor'),
+      name, price, h('div', { class: 'flbl' }, 'Rhythmus'), seg, h('div', { class: 'flbl' }, 'Erste Abbuchung'), start, note,
+      h('div', { class: 'flbl' }, 'Farbe des Planeten'), cols, save, del));
+  }
+
   /* ---------- Konsole ---------- */
   const con = $('con'), out = $('out'), cmd = $('cmd');
   function print(t, cls) { const d = h('div', { class: 'l' + (cls ? ' ' + cls : '') }, t); out.append(d); requestAnimationFrame(() => { $('cscroll').scrollTop = 1e9; }); return d; }
   function openConsole() {
     if (!Vault.open) return;
-    killHero(); $('appv').hidden = true; con.hidden = false; out.textContent = '';
+    killHero(); stopArt(); $('appv').hidden = true; con.hidden = false; out.textContent = '';
     print('Labor ' + APPV + ' · "hilfe" zeigt alle Befehle.', 'dim'); cmd.focus();
   }
   function closeConsole() { con.hidden = true; $('appv').hidden = false; cmd.blur(); homeView(); }
@@ -418,7 +466,7 @@
   });
   function help() {
     print('Befehle:', 'pk');
-    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
+    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['abos', 'Abo-Übersicht'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
      ['passwort', 'neue Labor-Passphrase'], ['sperren', 'sofort sperren'], ['cls', 'leeren'], ['zerstoeren', 'Labor-Tresor endgültig löschen'], ['raum-zerstoeren', 'Dateien-Raum endgültig löschen']]
       .forEach(([c, d]) => print('  ' + c.padEnd(16) + d));
   }
@@ -431,6 +479,7 @@
       case 'neu': case 'new': con.hidden = true; edit(null); break;
       case 'such': case 'suche': if (!arg) { print('such <wort>', 'dim'); break; } notes().filter(n => (n.t + ' ' + n.b).toLowerCase().includes(arg)).forEach(n => print('  · ' + (n.t || n.b.split('\n')[0]).slice(0, 50))); break;
       case 'dateien': con.hidden = true; $('appv').hidden = false; filesView(); break;
+      case 'abos': con.hidden = true; $('appv').hidden = false; aboView(); break;
       case 'info': {
         const i = await Vault.info(), fi = await FileVault.info();
         print('Version        ' + APPV);
