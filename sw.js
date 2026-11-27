@@ -1,7 +1,8 @@
 'use strict';
-/* Offline-Cache. Lädt nie etwas von fremden Servern. */
-const CACHE = 'labor-v1';
-const FILES = ['./', 'index.html', 'style.css', 'vault.js', 'rose.js', 'app.js', 'kdf-worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+/* Offline-Cache. Lädt nie etwas von fremden Servern. Kein skipWaiting: eine neue Version gilt erst nach dem Schließen. */
+const VERSION = '3.0.0';
+const CACHE = 'labor-' + VERSION;
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vault.js', 'filevault.js', 'rose.js', 'heroes.js', 'kdf-worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
 });

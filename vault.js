@@ -56,7 +56,7 @@ const Vault = (() => {
   const WORDS = 6;
   const BITS = (WORDS * Math.log2(14 * 5 * 14 * 5 * 14)).toFixed(0);
   function newPassphrase() { return Array.from({ length: WORDS }, word).join(' '); }
-  function norm(p) { return p.normalize('NFC').toLowerCase().split(/[^a-zäöüß]+/).filter(Boolean).join('-'); }
+  function norm(p) { return p.normalize('NFC').toLowerCase().split(/[^a-z0-9äöüß]+/).filter(Boolean).join('-'); }
 
   /* ---------- Argon2id im Worker ---------- */
   function argon(pass, salt, m, t) {
