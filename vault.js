@@ -101,8 +101,8 @@ const Vault = (() => {
   }
   function valid(r) {
     return r && r.v === 1 && r.kdf && r.kdf.alg === 'argon2id' && Number.isInteger(r.kdf.m) && Number.isInteger(r.kdf.t)
-      && r.kdf.m >= 65536 && r.kdf.m <= 1048576 && r.kdf.t >= 2 && r.kdf.t <= 10
-      && typeof r.kdf.salt === 'string' && r.wrap && typeof r.wrap.iv === 'string' && typeof r.wrap.ct === 'string'
+      && LADDER.includes(r.kdf.m) && r.kdf.t === T
+      && typeof r.kdf.salt === 'string' && r.kdf.salt.length === 24 && r.wrap && typeof r.wrap.iv === 'string' && typeof r.wrap.ct === 'string'
       && r.data && typeof r.data.iv === 'string' && typeof r.data.ct === 'string' && Number.isInteger(r.n) && r.n >= 0;
   }
 
@@ -143,6 +143,7 @@ const Vault = (() => {
     r.data = await seal(data, r.n);
     await idbPut(r);
     rec = r;
+    try { localStorage.setItem('nui-n', String(r.n)); } catch (_) {}
     return { m: d.m, ms: d.ms };
   }
 
@@ -162,15 +163,26 @@ const Vault = (() => {
   async function unlock(pass) {
     const r = await idbGet();
     if (!valid(r)) throw new Error('beschädigt');
-    return unlockRecord(r, pass);
+    const res = await unlockRecord(r, pass);
+    const s = seenN(); older = s > r.n ? { seen: s, now: r.n } : null; if (!older) markN(r.n);
+    return res;
   }
+
+  // Rollback-Hinweis: höchster je gesehener Speicherstand (nur ein Hinweis – wer alles zurücksetzt, kann auch das)
+  const seenN = () => { try { return parseInt(localStorage.getItem('nui-n') || '-1', 10); } catch (_) { return -1; } };
+  const markN = n => { try { if (n > seenN()) localStorage.setItem('nui-n', String(n)); } catch (_) {} };
+  let older = null;
+  function ackOlder() { if (older && rec) { try { localStorage.setItem('nui-n', String(rec.n)); } catch (_) {} older = null; } }
+  function stand() { return rec ? { n: rec.n, saved: data && data._saved || 0, older } : null; }
+  async function peek(text) { let r; try { r = JSON.parse(text); } catch (_) { return null; } if (!valid(r)) return null; const c = await idbGet(); return { n: r.n, cur: valid(c) ? c.n : null }; }
 
   async function save() {
     if (!dek) throw new Error('gesperrt');
+    data._saved = Date.now();
     const r = Object.assign({}, rec, { n: rec.n + 1 });
     r.data = await seal(data, r.n);
     await idbPut(r);
-    rec = r;
+    rec = r; markN(r.n);
   }
 
   async function changePass(pass, onStep) {
@@ -203,6 +215,8 @@ const Vault = (() => {
     if (!valid(r)) throw new Error('keine Backup-Datei');
     await unlockRecord(r, pass);   // erst prüfen, dann überschreiben
     await idbPut(r);
+    try { localStorage.setItem('nui-n', String(r.n)); } catch (_) {}  // bewusst eingespielt
+    older = null;
   }
 
   async function destroy() {
@@ -218,7 +232,7 @@ const Vault = (() => {
   }
 
   return {
-    exists, create, unlock, save, changePass, exportText, importText, destroy, info, newPassphrase, norm, BITS, WORDS,
+    exists, create, unlock, save, changePass, exportText, importText, destroy, info, stand, peek, ackOlder, newPassphrase, norm, BITS, WORDS,
     get data() { return data; }, get open() { return !!dek; }
   };
 })();

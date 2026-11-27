@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="de" data-mode="nacht"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self' http://127.0.0.1:8770; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -55,7 +55,7 @@ PS C:\Labor&gt; <span class="cursor"></span></div></div>
 <input id="inBackup" type="file" accept=".json,application/json" hidden>
 <div id="viewer" role="dialog" aria-label="Ansicht"><div class="vbar"><button type="button" id="vClose">‹ Zurück</button><span id="vName"></span><button type="button" id="vInfo">Info</button></div><div id="vbody"></div><div class="vfoot"><button type="button" id="vShare">Teilen</button><button type="button" class="del" id="vDel">Löschen</button></div></div>
 <div id="prog"><div id="progT"></div><div class="bar"><i id="progB"></i></div></div>
-<div id="upd" hidden><div class="ucard"><div class="uic">!</div><h2>Neue Version wird geladen</h2><p>Gerade kommt eine neue Version des Labors von GitHub. Das ist nur in Ordnung, wenn <b>du selbst</b> ein Update hochgeladen hast.</p><button type="button" class="btn ghost" id="updYes">Ja, das war ich</button><button type="button" class="btn" id="updNo">Nein – nicht entsperren</button></div></div>
+<div id="upd" hidden><div class="ucard"><div class="uic">!</div><h2>Neue Version wird geladen</h2><p>Gerade kommt eine neue Version des Labors von GitHub. Das ist nur in Ordnung, wenn <b>du selbst</b> ein Update hochgeladen hast.</p><p>Warst du es nicht: <b>Öffne das Labor danach nicht wieder</b>, bis du GitHub geprüft hast – beim nächsten Start läuft sonst schon die neue Version.</p><button type="button" class="btn ghost" id="updYes">Ja, das war ich</button><button type="button" class="btn" id="updNo">Nein – nicht entsperren</button></div></div>
 <div id="toast"></div>
 <script src="vault.js"></script>
 <script src="filevault.js"></script>

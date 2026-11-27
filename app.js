@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const APPV = '3.2.0';
+  const APPV = '3.3.0';
   const LOCK_MS = 60000;
   const $ = id => document.getElementById(id);
   const view = $('view'), scroller = $('scroll'), toast = $('toast');
@@ -22,6 +22,7 @@
     doc: '<svg width="26" height="28" viewBox="0 0 18 20" aria-hidden="true"><path d="M3 1.5h7.5l4.5 4.5v12.5H3z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M10.5 1.5V6H15" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
     files: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M4 16l4.5-4.5 3.5 3.5 2-2L18 17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
     moon: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 12.5A6.5 6.5 0 0 1 7.5 4.5a6.5 6.5 0 1 0 8 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    pin: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 20s-6-5.6-6-10.2A6 6 0 0 1 17 9.8C17 14.4 11 20 11 20z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="9.8" r="2.2" fill="#6fb7ff"/></svg>',
     orbit: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="3" fill="currentColor"/><ellipse cx="11" cy="11" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="1.3" transform="rotate(-18 11 11)"/><circle cx="18.6" cy="8.4" r="1.6" fill="#e8b75a"/></svg>',
     kaaba: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7l7-3 7 3v9l-7 3-7-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M4 9.5l7 3 7-3" fill="none" stroke="#e6b450" stroke-width="1.6"/><path d="M11 12.5V19" stroke="currentColor" stroke-width="1.2"/></svg>',
     sun: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
@@ -61,7 +62,7 @@
     $('upd').hidden = true; updateBlocked = true;
     if (Vault.open) { lock(); return; }
     const t = $('txt'); t.querySelectorAll('input').forEach(i => i.closest('.tl') && i.closest('.tl').remove());
-    for (const [c, m] of [['t-err', 'NICHT ENTSPERREN: Jemand hat das Labor auf GitHub verändert, ohne dass du es warst.'], ['t-note', 'Schließ die App. Prüf auf GitHub die Commits, sichere dein Konto (Passwort, Passkey) und schalte Pages aus. Gib deine Passphrase erst wieder ein, wenn alles geklärt ist.']]) { const d = document.createElement('div'); d.className = 'tl ' + c; d.textContent = m; t.append(d); }
+    for (const [c, m] of [['t-err', 'NICHT ENTSPERREN: Jemand hat das Labor auf GitHub verändert, ohne dass du es warst.'], ['t-note', 'Schließ die App und öffne sie NICHT wieder – beim nächsten Start läuft sonst schon die fremde Version, und die könnte deine Passphrase mitlesen. Prüf zuerst auf GitHub die Commits, sichere dein Konto (Passwort, Passkey) und stell die Dateien wieder her. Gib deine Passphrase erst ein, wenn alles geklärt ist.']]) { const d = document.createElement('div'); d.className = 'tl ' + c; d.textContent = m; t.append(d); }
     $('dockwrap').hidden = true;
   };
 
@@ -82,9 +83,9 @@
     location.reload();               // alle Schlüssel aus dem Speicher werfen
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') { if (!Vault.open) document.body.classList.remove('veil'); return; }
-    if (Date.now() < externalUntil) return;            // Foto-Auswahl / Teilen offen
-    document.body.classList.add('veil');
+    if (document.visibilityState !== 'hidden') { if (!locking) document.body.classList.remove('veil'); return; }
+    document.body.classList.add('veil');                // immer abdecken – auch fürs App-Umschalter-Bild
+    if (Date.now() < externalUntil) return;            // Foto-Auswahl / Teilen offen: nicht sperren
     if (Vault.open) lock(); else document.querySelectorAll('#view input, #txt input').forEach(i => { i.value = ''; });
   });
 
@@ -97,7 +98,7 @@
     Term.run({
       exists: ex, standalone: standalone(), bits: Vault.BITS,
       newPass: () => Vault.newPassphrase(), norm: Vault.norm,
-      unlock: p => Vault.unlock(p), create: p => Vault.create(p), importText: (t, p) => Vault.importText(t, p),
+      unlock: p => Vault.unlock(p), create: p => Vault.create(p), importText: (t, p) => Vault.importText(t, p), stand: () => Vault.stand(), peek: t => Vault.peek(t), ackOlder: () => Vault.ackOlder(),
       exportBackup, pickBackup, updateBlocked: () => updateBlocked, showUpdate: () => { $('upd').hidden = false; },
       onOpen: () => { $('stage').hidden = true; $('bar').hidden = true; document.body.classList.remove('t-out'); $('appv').hidden = false; $('appv').classList.add('t-in'); grain(); homeView(); }
     });
@@ -199,6 +200,10 @@
       h('span', { class: 'ic' }, svg(ICON.orbit)),
       h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Abos'), h('span', { class: 'pv' }, ab.length ? eur(aSum) + ' pro Monat · ' + ab.length + (ab.length === 1 ? ' Abo' : ' Abos') : 'Was dich jeden Monat kostet')),
       h('span', { class: 'dt' }, '›'));
+    const stdCard = isIOS ? null : h('button', { class: 'row', type: 'button', onclick: standortView },
+      h('span', { class: 'ic' }, svg(ICON.pin)),
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Standort'), h('span', { class: 'pv' }, 'iPhone per USB · nur am PC')),
+      h('span', { class: 'dt' }, '›'));
     const sec = h('div', { class: 'sec' }, h('h2', {}, 'Notizen'), h('button', { type: 'button', onclick: () => { search.hidden = false; q.focus(); } }, svg(ICON.search), 'Suchen'));
     function renderList() {
       list.textContent = '';
@@ -216,7 +221,7 @@
     q.addEventListener('input', renderList);
     show(h('header', { class: 'hi' }, h('div', {}, h('h1', {}, greet), h('p', {}, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))),
       h('div', { class: 'tr' }, modeBtn, h('span', { class: 'safe' }, svg(ICON.lockS), 'geschützt'))),
-      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), h('div', { class: 'list' }, aboCard, filesCard), sec, search, list);
+      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), h('div', { class: 'list' }, aboCard, stdCard, filesCard), sec, search, list);
     renderList();
     const play = () => { killHero(); glowc.classList.remove('on'); void glowc.offsetWidth; glowc.classList.add('on'); stopHero = Heroes.start(canvas, 'haende', { glow: MODES[mode].glow }); };
     canvas.onclick = play; requestAnimationFrame(play);
@@ -370,7 +375,7 @@
   };
 
   /* ---------- Gemeinsames für die neuen Räume ---------- */
-  let art = null; const stopArt = () => { if (art) { art.stop(); art = null; } };
+  let art = null; const stopArt = () => { if (art) { art.stop(); art = null; } stopStandort(); };
   const eur = n => n.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
   const dayStart = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const DAY = 86400000;
@@ -447,6 +452,189 @@
       h('div', { class: 'flbl' }, 'Farbe des Planeten'), cols, save, del));
   }
 
+  /* ---------- Standort (nur am PC): Fernbedienung für das Programm „Labor · Standort“ ---------- */
+  // Das Labor redet dafür mit genau einer Adresse: dem Programm auf diesem PC. Karte und Suche holt das Programm.
+  const SH = 'http://127.0.0.1:8770';
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const stData = () => { const d = Vault.data; if (!d.standort || typeof d.standort !== 'object' || Array.isArray(d.standort)) d.standort = { key: '', favs: [] }; if (!Array.isArray(d.standort.favs)) d.standort.favs = []; return d.standort; };
+  let stTimer = null, stMap = null;
+  function stopStandort() { clearInterval(stTimer); stTimer = null; if (stMap) { stMap.destroy(); stMap = null; } }
+  async function sh(path, body, ms) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), ms || 8000);
+    try {
+      const r = await fetch(SH + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Token': stData().key || '', 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
+      return r;
+    } finally { clearTimeout(to); }
+  }
+  const fmtLL = (a, b) => a.toFixed(5) + ', ' + b.toFixed(5);
+
+  // Kleine Kachelkarte ohne fremde Bibliothek: Kacheln kommen als Bild-Daten über das Programm
+  function tileMap(onPick) {
+    const T = 256, el = h('div', { class: 'tmap' }), layer = h('div', { class: 'tlayer' }), pinT = h('i', { class: 'tpin' }), pinV = h('i', { class: 'tpin live' });
+    const zin = h('button', { class: 'tz', type: 'button', 'aria-label': 'Hineinzoomen' }, '+'), zout = h('button', { class: 'tz', type: 'button', 'aria-label': 'Herauszoomen' }, '−');
+    el.append(layer, pinT, pinV, h('div', { class: 'tzw' }, zin, zout), h('span', { class: 'tattr' }, '© OpenStreetMap'));
+    pinT.hidden = pinV.hidden = true;
+    let z = 5, lat = 50.5, lon = 10, tgt = null, virt = null, alive = true;
+    const cache = new Map(), shown = new Map(), loading = new Set();
+    const px = (la, lo, zz) => { const n = T * 2 ** zz, s = Math.sin(Math.max(-85, Math.min(85, la)) * Math.PI / 180); return [(lo + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n]; };
+    const ll = (x, y, zz) => { const n = T * 2 ** zz; return [360 / Math.PI * Math.atan(Math.exp((0.5 - y / n) * 2 * Math.PI)) - 90, ((x / n * 360 + 540) % 360) - 180]; };
+    async function load(key, img) {
+      if (cache.has(key)) { img.src = cache.get(key); return; }
+      if (loading.has(key)) return; loading.add(key);
+      try {
+        const r = await sh('/tile/' + key + '.png', undefined, 12000); if (!r.ok) throw 0;
+        const b = await r.blob(); if (!alive) return;
+        if (b.type !== 'image/png' || b.size > 300000) throw 0;
+        const u = URL.createObjectURL(b); cache.set(key, u); img.src = u;
+        if (cache.size > 400) { const [k0, u0] = cache.entries().next().value; URL.revokeObjectURL(u0); cache.delete(k0); }
+      } catch (_) {} finally { loading.delete(key); }
+    }
+    function render() {
+      if (!alive) return;
+      const W = el.clientWidth || 600, H = el.clientHeight || 340, [cx, cy] = px(lat, lon, z), x0 = cx - W / 2, y0 = cy - H / 2, n = 2 ** z, want = new Set();
+      for (let ty = Math.floor(y0 / T); ty <= Math.floor((y0 + H) / T); ty++) {
+        if (ty < 0 || ty >= n) continue;
+        for (let tx = Math.floor(x0 / T); tx <= Math.floor((x0 + W) / T); tx++) {
+          const wx = ((tx % n) + n) % n, key = z + '/' + wx + '/' + ty, id = key + '@' + tx; want.add(id);
+          let img = shown.get(id); if (!img) { img = h('img', { alt: '', draggable: 'false' }); shown.set(id, img); layer.append(img); load(key, img); }
+          img.style.transform = 'translate(' + Math.round(tx * T - x0) + 'px,' + Math.round(ty * T - y0) + 'px)';
+        }
+      }
+      for (const [id, img] of shown) if (!want.has(id)) { img.remove(); shown.delete(id); }
+      for (const [p, v] of [[pinT, tgt], [pinV, virt]]) { p.hidden = !v; if (v) { const [x, y] = px(v.lat, v.lon, z); p.style.transform = 'translate(' + Math.round(x - x0) + 'px,' + Math.round(y - y0) + 'px)'; } }
+    }
+    const zoomTo = nz => { z = Math.max(2, Math.min(18, nz)); for (const img of shown.values()) img.remove(); shown.clear(); render(); };
+    zin.onclick = e => { e.stopPropagation(); zoomTo(z + 1); }; zout.onclick = e => { e.stopPropagation(); zoomTo(z - 1); };
+    let drag = null;
+    el.addEventListener('pointerdown', e => { if (e.target.closest('.tzw')) return; drag = { x: e.clientX, y: e.clientY, moved: 0, c: px(lat, lon, z) }; el.setPointerCapture(e.pointerId); el.classList.add('grab'); });
+    el.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy)); [lat, lon] = ll(drag.c[0] - dx, drag.c[1] - dy, z); render(); });
+    el.addEventListener('pointerup', e => {
+      el.classList.remove('grab'); if (!drag) return; const d = drag; drag = null;
+      if (d.moved < 6) { const r = el.getBoundingClientRect(), [cx, cy] = px(lat, lon, z); const [a, b] = ll(cx - r.width / 2 + (e.clientX - r.left), cy - r.height / 2 + (e.clientY - r.top), z); onPick(a, b); }
+    });
+    el.addEventListener('wheel', e => { e.preventDefault(); zoomTo(z + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+    addEventListener('resize', render);
+    return {
+      el, render,
+      center(a, b, zz) { lat = a; lon = b; if (zz) z = zz; zoomTo(z); },
+      target(v) { tgt = v; render(); }, virtual(v) { virt = v; render(); },
+      destroy() { alive = false; removeEventListener('resize', render); for (const u of cache.values()) URL.revokeObjectURL(u); cache.clear(); }
+    };
+  }
+
+  async function standortView() {
+    screen = 'standort'; killHero(); stopArt(); dock('');
+    const back = h('button', { class: 'back', type: 'button', onclick: () => { stopStandort(); homeView(); } }, '‹ Start');
+    const head = roomHead('Standort', 'iPhone per USB · Standort vom PC aus setzen');
+    const term = h('div', { class: 'sterm' });
+    const line = (t, c) => { const d = h('div', { class: c || '' }, t); term.append(d); return d; };
+    show(h('div', { class: 'room r-standort' }, back, head, term));
+    line('PS C:\\Labor> Connect-Standort', 'cmdl');
+    let hello = false;
+    try { const r = await sh('/api/hello', undefined, 2500); hello = r.ok && (await r.json()).labor === 'standort'; } catch (_) {}
+    if (screen !== 'standort') return;
+    if (!hello) {
+      line('Programm „Labor · Standort“ antwortet nicht.', 'err');
+      line('Starte auf diesem PC Start-Standort.bat und lass das Fenster offen. Chrome/Edge fragt beim ersten Mal, ob das Labor „Apps auf diesem Gerät“ erreichen darf – erlauben.', 'dim');
+      term.append(h('button', { class: 'btn ghost', type: 'button', onclick: standortView }, 'Nochmal verbinden'));
+      return;
+    }
+    line('Programm gefunden.', 'dim');
+    if (!stData().key) return standortPair(term, line);
+    let st = null;
+    try { const r = await sh('/api/state'); if (r.status === 403) { stData().key = ''; await Vault.save(); return standortPair(term, line); } st = await r.json(); } catch (_) {}
+    if (screen !== 'standort') return;
+    term.textContent = '';
+    standortMain(st || {});
+  }
+  function standortPair(term, line) {
+    line('Noch nicht gekoppelt. Gib den 6-stelligen Code aus dem Programm-Fenster ein.', '');
+    const f = h('input', { class: 'field', inputmode: 'numeric', maxlength: '6', placeholder: 'Kopplungs-Code', autocomplete: 'off' });
+    const b = h('button', { class: 'btn', type: 'button' }, 'Koppeln'), err = h('div', { class: 'err' });
+    b.onclick = async () => {
+      const code = f.value.replace(/\D/g, ''); if (code.length !== 6) { err.textContent = '6 Ziffern.'; return; }
+      b.disabled = true;
+      try { const r = await sh('/api/pair', { code }); const js = await r.json();
+        if (!js.ok) { err.textContent = js.msg || 'Hat nicht geklappt.'; b.disabled = false; return; }
+        stData().key = String(js.key || ''); await Vault.save(); say('Gekoppelt.'); standortView();
+      } catch (_) { err.textContent = 'Keine Verbindung zum Programm.'; b.disabled = false; }
+    };
+    f.onkeydown = e => { if (e.key === 'Enter') b.onclick(); };
+    term.append(f, err, b); f.focus();
+  }
+  function standortMain(st) {
+    const S = stData();
+    const sTun = h('b'), sDev = h('b'), sIos = h('b'), sDm = h('b'), sVirt = h('b'), sTgt = h('b', {}, 'auf der Karte tippen');
+    const row = (k, v) => h('div', { class: 'srow' }, h('span', {}, k), v);
+    const devBtn = h('button', { class: 'btn ghost', type: 'button', hidden: '' }, 'Entwicklermodus einschalten');
+    const detBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Gerät erkennen');
+    const setBtn = h('button', { class: 'btn', type: 'button', disabled: '' }, 'Virtuellen Standort setzen');
+    const clrBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Zurück auf echten Standort');
+    const logEl = h('div', { class: 'slog' });
+    let tgt = null;
+    const map = stMap = tileMap((a, b) => pick(a, b));
+    function pick(a, b, label) { tgt = { lat: a, lon: b }; sTgt.textContent = label || fmtLL(a, b); map.target(tgt); upd(); }
+    const q = h('input', { class: 'field', placeholder: 'Ort suchen oder „50.7285, 7.0985“', autocomplete: 'off' }), res = h('div', { class: 'sres' });
+    let qt;
+    q.oninput = () => {
+      clearTimeout(qt); res.textContent = '';
+      const v = q.value.trim(), m = v.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
+      if (m) { const a = +m[1], b = +m[2]; if (Math.abs(a) <= 90 && Math.abs(b) <= 180) { pick(a, b); map.center(a, b, 15); } return; }
+      if (v.length < 3) return;
+      qt = setTimeout(async () => { try { const r = await sh('/api/search?q=' + encodeURIComponent(v), undefined, 12000); const L = await r.json(); res.textContent = '';
+        for (const x of L.slice(0, 6)) { if (typeof x.lat !== 'number' || typeof x.lon !== 'number') continue;
+          res.append(h('button', { type: 'button', onclick: () => { pick(x.lat, x.lon, String(x.name).split(',').slice(0, 2).join(',')); map.center(x.lat, x.lon, 15); res.textContent = ''; } }, String(x.name))); } } catch (_) {} }, 500);
+    };
+    const favs = h('div', { class: 'chips' });
+    function drawFavs() {
+      favs.textContent = '';
+      for (const f of S.favs) favs.append(h('button', { type: 'button', onclick: () => { pick(f.lat, f.lon, f.n); map.center(f.lat, f.lon, 14); } }, f.n));
+      favs.append(h('button', { type: 'button', onclick: async () => {
+        if (!tgt) { say('Erst einen Ort wählen.'); return; }
+        const n = (prompt('Name für diesen Ort?') || '').trim().slice(0, 30); if (!n) return;
+        S.favs = S.favs.filter(x => x.n !== n).concat([{ n, lat: tgt.lat, lon: tgt.lon }]).slice(-16); await Vault.save(); drawFavs();
+      } }, '+ Favorit'));
+      if (S.favs.length) favs.append(h('button', { type: 'button', onclick: async () => { const n = prompt('Welchen Favoriten löschen? Name eingeben:'); if (!n) return; S.favs = S.favs.filter(x => x.n !== n.trim()); await Vault.save(); drawFavs(); } }, '− löschen'));
+    }
+    drawFavs();
+    let last = st;
+    function upd() {
+      const s = last || {};
+      sTun.textContent = s.demo ? 'Demo' : s.tunnel ? 'läuft' : 'aus'; sTun.className = s.tunnel ? 'ok' : 'warn';
+      sDev.textContent = s.device ? s.device.name : 'nicht verbunden'; sDev.className = s.device ? 'ok' : 'bad';
+      sIos.textContent = s.device ? String(s.device.ios) : '–';
+      sDm.textContent = s.dev_mode === true ? 'an' : s.dev_mode === false ? 'aus' : '–'; sDm.className = s.dev_mode === true ? 'ok' : s.dev_mode === false ? 'bad' : '';
+      devBtn.hidden = !(s.device && s.dev_mode === false);
+      const v = s.virtual && typeof s.virtual.lat === 'number' ? s.virtual : null;
+      sVirt.textContent = v ? fmtLL(v.lat, v.lon) : 'aus · echter Standort'; sVirt.className = v ? 'pink' : '';
+      map.virtual(v);
+      setBtn.disabled = !(tgt && s.device && s.dev_mode !== false) || !!s.busy;
+      logEl.textContent = (s.log || []).slice(-8).join('\n'); logEl.scrollTop = 1e9;
+    }
+    async function poll() { try { const r = await sh('/api/state'); if (r.ok) { last = await r.json(); upd(); } } catch (_) { sTun.textContent = 'Programm weg?'; sTun.className = 'bad'; } }
+    async function act(btn, path, body, wait) {
+      const t = btn.textContent; btn.disabled = true; btn.textContent = wait || '…';
+      try { const r = await sh(path, body, 200000); const js = await r.json(); if (!js.ok) say(js.msg || 'Fehler', 4500); }
+      catch (_) { say('Keine Antwort vom Programm.'); }
+      finally { btn.textContent = t; btn.disabled = false; poll(); }
+    }
+    detBtn.onclick = () => act(detBtn, '/api/detect', {});
+    setBtn.onclick = () => tgt && act(setBtn, '/api/set', tgt, 'Setze … (beim ersten Mal bis 3 Min)');
+    clrBtn.onclick = () => act(clrBtn, '/api/clear', {});
+    devBtn.onclick = () => { if (confirm('Das iPhone startet dafür neu. Danach am iPhone „Einschalten“ bestätigen und den Code eingeben. Weiter?')) act(devBtn, '/api/devmode', {}); };
+    const unpair = h('button', { class: 'linkbtn', type: 'button', onclick: async () => { if (!confirm('Kopplung mit dem Programm lösen?')) return; S.key = ''; await Vault.save(); standortView(); } }, 'Kopplung lösen');
+    const view = $('view').querySelector('.room');
+    view.querySelector('.sterm').remove();
+    view.append(
+      h('div', { class: 'sbox' }, row('Tunnel', sTun), row('iPhone', sDev), row('iOS', sIos), row('Entwicklermodus', sDm), detBtn, devBtn),
+      map.el,
+      h('div', { class: 'sbox' }, row('Virtuell', sVirt), row('Ziel', sTgt), q, res, favs, setBtn, clrBtn),
+      h('div', { class: 'sec' }, h('h2', {}, 'Protokoll')), logEl, unpair);
+    const c = last && last.virtual; map.center(c ? c.lat : 50.5, c ? c.lon : 10, c ? 13 : 5);
+    upd(); stTimer = setInterval(poll, 2000);
+  }
+
   /* ---------- Konsole ---------- */
   const con = $('con'), out = $('out'), cmd = $('cmd');
   function print(t, cls) { const d = h('div', { class: 'l' + (cls ? ' ' + cls : '') }, t); out.append(d); requestAnimationFrame(() => { $('cscroll').scrollTop = 1e9; }); return d; }
@@ -466,7 +654,7 @@
   });
   function help() {
     print('Befehle:', 'pk');
-    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['abos', 'Abo-Übersicht'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
+    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['abos', 'Abo-Übersicht'], ['standort', 'iPhone-Standort (nur PC)'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
      ['passwort', 'neue Labor-Passphrase'], ['sperren', 'sofort sperren'], ['cls', 'leeren'], ['zerstoeren', 'Labor-Tresor endgültig löschen'], ['raum-zerstoeren', 'Dateien-Raum endgültig löschen']]
       .forEach(([c, d]) => print('  ' + c.padEnd(16) + d));
   }
@@ -480,6 +668,7 @@
       case 'such': case 'suche': if (!arg) { print('such <wort>', 'dim'); break; } notes().filter(n => (n.t + ' ' + n.b).toLowerCase().includes(arg)).forEach(n => print('  · ' + (n.t || n.b.split('\n')[0]).slice(0, 50))); break;
       case 'dateien': con.hidden = true; $('appv').hidden = false; filesView(); break;
       case 'abos': con.hidden = true; $('appv').hidden = false; aboView(); break;
+      case 'standort': con.hidden = true; $('appv').hidden = false; standortView(); break;
       case 'info': {
         const i = await Vault.info(), fi = await FileVault.info();
         print('Version        ' + APPV);

@@ -59,7 +59,14 @@ const Term = (() => {
         if (r.c === 'imp') { if (cur) cur.closest('.tl').remove(); cur = null; return importFlow(); }
         if (opts.updateBlocked()) { await out('GESPERRT: Es kommt gerade eine neue Version. Erst bestätigen, dass du das warst.', 'err'); opts.showUpdate(); blank(); continue; }
         const stop = progress('Entschlüssele');
-        try { await opts.unlock(r.v); stop(true); return finishOpen('[OK] Tresor entsperrt. Willkommen zurück.'); }
+        try {
+          await opts.unlock(r.v); stop(true);
+          const st = opts.stand && opts.stand();
+          if (st) { await out('Stand #' + st.n + (st.saved ? ' · zuletzt gespeichert ' + new Date(st.saved).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''), 'dim');
+            if (st.older) { await out('ACHTUNG: Dieser Tresor ist älter als der zuletzt gesehene Stand (#' + st.older.now + ' statt #' + st.older.seen + '). Wurde ein altes Backup zurückgespielt? Prüf, ob neuere Notizen fehlen.', 'warn');
+              await choose([['Enter', 'verstanden, öffnen', 'ok']]); opts.ackOlder && opts.ackOlder(); } }
+          return finishOpen('[OK] Tresor entsperrt. Willkommen zurück.');
+        }
         catch (e) { stop(false); await out(e.message === 'falsch' ? '[FEHLER] Falsche Passphrase.' : e.message === 'mem' ? '[FEHLER] Zu wenig Arbeitsspeicher – andere Apps schließen.' : '[FEHLER] ' + e.message, 'err'); blank(); }
       }
     }
@@ -94,7 +101,14 @@ const Term = (() => {
       const f = await opts.pickBackup();
       if (!f) { await out('Abgebrochen.', 'dim'); blank(); return opts.exists ? unlockFlow(false) : setupFlow(); }
       await out('Backup: ' + f.name, 'dim');
-      if (opts.exists) await out('ACHTUNG: Der Tresor auf diesem Gerät wird durch das Backup ersetzt.', 'warn');
+      const pk = opts.peek ? await opts.peek(f.text) : null;
+      if (!pk) { await out('[FEHLER] Das ist keine gültige Backup-Datei.', 'err'); blank(); return opts.exists ? unlockFlow(false) : setupFlow(); }
+      if (pk.cur != null) {
+        await out('Backup-Stand #' + pk.n + ' · Stand auf diesem Gerät #' + pk.cur, 'dim');
+        await out(pk.n < pk.cur ? 'ACHTUNG: Das Backup ist ÄLTER als dein aktueller Tresor. Alles, was danach dazukam, geht verloren.' : 'ACHTUNG: Der Tresor auf diesem Gerät wird durch das Backup ersetzt.', 'warn');
+        const c = await choose([['J', 'trotzdem einspielen', 'go'], ['N', 'abbrechen', 'no']]);
+        if (c === 'no') { blank(); return unlockFlow(false); }
+      }
       for (;;) {
         const v = await prompt('Passphrase des Backups: ');
         if (opts.updateBlocked()) { await out('GESPERRT: Es kommt gerade eine neue Version.', 'err'); opts.showUpdate(); continue; }

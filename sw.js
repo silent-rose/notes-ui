@@ -1,6 +1,6 @@
 'use strict';
 /* Offline-Cache. Lädt nie etwas von fremden Servern. Kein skipWaiting: eine neue Version gilt erst nach dem Schließen. */
-const VERSION = '3.2.0';
+const VERSION = '3.3.0';
 const CACHE = 'labor-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vault.js', 'filevault.js', 'rose.js', 'heroes.js', 'art.js', 'term.js', 'kdf-worker.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {

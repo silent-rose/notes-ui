@@ -90,6 +90,9 @@ const FileVault = (() => {
 
   async function unlock(pass) {
     const r = await get('root', 'root'); if (!r) throw new Error('leer');
+    // Parameter erst prüfen, bevor Argon2 rechnet (sonst könnte ein manipulierter Eintrag riesige Werte erzwingen)
+    if (!(r.v === 1 && r.kdf && r.kdf.alg === 'argon2id' && LADDER.includes(r.kdf.m) && r.kdf.t === T && r.kdf.p === 1
+      && typeof r.kdf.salt === 'string' && r.kdf.salt.length === 24 && r.wrap && typeof r.wrap.iv === 'string' && typeof r.wrap.ct === 'string')) throw new Error('beschädigt');
     const d = await argon(pass, unb64(r.kdf.salt), r.kdf.m, r.kdf.t), k = await kek(d.key);
     try { fdek = await crypto.subtle.unwrapKey('raw', unb64(r.wrap.ct), k, { name: 'AES-GCM', iv: unb64(r.wrap.iv), additionalData: aadRoot(r) }, 'AES-GCM', false, ['encrypt', 'decrypt', 'wrapKey', 'unwrapKey']); }
     catch (_) { fdek = null; throw new Error('falsch'); }

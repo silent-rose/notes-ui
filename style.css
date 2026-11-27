@@ -285,3 +285,25 @@ html[data-mode="nacht"] .rlist{border:1px solid rgba(255,255,255,.06)}
 body.t-out #stage,body.t-out #bar{transition:opacity .6s ease,filter .6s ease;opacity:0;filter:blur(2px)}
 #appv.t-in{animation:appin .8s cubic-bezier(.2,.7,.2,1) both}
 @keyframes appin{from{opacity:0;transform:translateY(10px) scale(.995)}to{opacity:1;transform:none}}
+/* Standort (nur PC) */
+.r-standort{--acc:#6fb7ff;--accg:rgba(111,183,255,.45)}
+.sterm{margin-top:16px;padding:14px 16px;border-radius:14px;background:#0a0a0b;border:1px solid rgba(255,255,255,.07);font:13px/1.55 var(--mono);color:#ccc;white-space:pre-wrap}
+.sterm .cmdl{color:#ddd}.sterm .dim{color:#8a8a8a}.sterm .err{color:#ff6b7d}.sterm .field{margin-top:12px}
+.sbox{margin-top:14px;padding:14px 16px;border-radius:18px;background:var(--card);border:1px solid rgba(255,255,255,.06);font:13px var(--mono)}
+.srow{display:flex;justify-content:space-between;gap:10px;padding:3px 0;color:var(--mute)}
+.srow b{font-weight:500;color:var(--ink);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow b.ok{color:#7fe0a8}.srow b.bad{color:#ff6b7d}.srow b.warn{color:#e8c25a}.srow b.pink{color:#ff8fc0;text-shadow:0 0 10px rgba(214,60,127,.6)}
+.sbox .field{margin-top:12px}.sbox .btn{margin-top:12px}
+.sres{display:flex;flex-direction:column;margin-top:6px}.sres button{background:none;border:0;text-align:left;padding:8px 6px;border-radius:8px;color:var(--soft);font:12.5px var(--sans);cursor:pointer}.sres button:hover{background:rgba(255,255,255,.06);color:#fff}
+.tmap{position:relative;height:360px;margin-top:14px;border-radius:18px;overflow:hidden;background:#08090b;touch-action:none;cursor:crosshair;border:1px solid rgba(111,183,255,.18);box-shadow:0 0 30px rgba(111,183,255,.08) inset}
+.tmap.grab{cursor:grabbing}
+.tlayer img{position:absolute;left:0;top:0;width:256px;height:256px;user-select:none;-webkit-user-drag:none;filter:invert(1) hue-rotate(185deg) brightness(.78) contrast(.95) saturate(.55)}
+.tmap::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 80% 75% at 50% 50%,transparent 55%,rgba(0,0,0,.55))}
+.tpin{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:#6fb7ff;border:2px solid #fff;box-shadow:0 0 0 6px rgba(111,183,255,.25),0 0 20px rgba(111,183,255,.6);z-index:2;pointer-events:none}
+.tpin.live{background:#d63c7f;box-shadow:0 0 0 6px rgba(214,60,127,.25),0 0 22px rgba(214,60,127,.7);animation:tpl 1.6s ease-out infinite}
+@keyframes tpl{0%{box-shadow:0 0 0 0 rgba(214,60,127,.6),0 0 22px rgba(214,60,127,.7)}100%{box-shadow:0 0 0 22px rgba(214,60,127,0),0 0 22px rgba(214,60,127,.7)}}
+.tzw{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
+.tz{width:34px;height:34px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(10,10,12,.8);color:#fff;font:18px var(--sans);cursor:pointer}
+.tattr{position:absolute;right:8px;bottom:6px;z-index:3;font:10px var(--sans);color:rgba(255,255,255,.45)}
+.slog{padding:12px 14px;border-radius:14px;background:#0a0a0b;font:11.5px/1.5 var(--mono);color:#7a7a7a;white-space:pre-wrap;max-height:160px;overflow:auto}
+.linkbtn{display:block;margin:16px auto 0;background:none;border:0;color:var(--mute);font-size:12.5px;text-decoration:underline;cursor:pointer}
