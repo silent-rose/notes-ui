@@ -51,6 +51,148 @@ const Heroes = (() => {
   /* ---------- die Motive: Feld-Funktion pro Zelle ---------- */
   // Koordinaten: X -1..1 über die Breite, Y gleich skaliert (Zeichen sind ~2x hoch)
   const KINDS = {
+    /* Hände + Rose in echtem 3D: Hände als gewölbte Körper (Dicke aus Abstand zum Rand), Rose wie beim Start */
+    haende3d: {
+      W: 230, H: 60, noDecode: true,
+      init() {
+        const w = HD.w, h = HD.h, N = w * h, A = 2.05;
+        // 1) Dicke: Abstand zum Rand der Hand (Zeilen sind 2,05-mal so hoch wie Spalten breit)
+        const INF = 1e9, d = new Float32Array(N);
+        for (let i = 0; i < N; i++) d[i] = HD.L[i] / 99 > 0.08 ? INF : 0;
+        const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? 0 : d[y * w + x];
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!d[i]) continue; d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + A, at(x - 1, y - 1) + 2.3, at(x + 1, y - 1) + 2.3); }
+        for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (!d[i]) continue; d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + A, at(x + 1, y + 1) + 2.3, at(x - 1, y + 1) + 2.3); }
+        // 2) Höhe: runder Querschnitt (Finger als Röhren) + feines Relief aus der Helligkeit
+        const Hh = new Float32Array(N);
+        for (let i = 0; i < N; i++) { if (!d[i]) continue; const r = Math.min(1, d[i] / 7); Hh[i] = Math.sqrt(1 - (1 - r) * (1 - r)) * 0.78 + (HD.L[i] / 99) * 0.22; }
+        const sm = new Float32Array(N);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && xx < w && yy >= 0 && yy < h) { s += Hh[yy * w + xx]; n++; } } sm[y * w + x] = s / n; }
+        this.HZ = sm; this.NX = new Float32Array(N); this.NY = new Float32Array(N); this.NZ = new Float32Array(N); this.AO = new Float32Array(N);
+        const DEP = 30;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const g = (xx, yy) => sm[clamp(yy, 0, h - 1) * w + clamp(xx, 0, w - 1)];
+          const dx = (g(x + 1, y) - g(x - 1, y)) * DEP / 2, dy = (g(x, y + 1) - g(x, y - 1)) * DEP / (2 * A);
+          const l = Math.hypot(dx, dy, 1), i = y * w + x;
+          this.NX[i] = -dx / l; this.NY[i] = -dy / l; this.NZ[i] = 1 / l;
+          // Umgebungsverdeckung: tiefer als die Nachbarn → dunkler (Spalten zwischen Fingern)
+          let m = 0; for (let k = -3; k <= 3; k++) m += g(x + k * 2, y) + g(x, y + k);
+          this.AO[i] = clamp(1 - Math.max(0, m / 14 - sm[i]) * 2.2, 0.45, 1);
+        }
+        this.DEP = DEP;
+        // linke Hand ist im Foto dunkler: beide Hände auf gleiche mittlere Helligkeit bringen
+        let sl = 0, nl = 0, sr = 0, nr = 0;
+        for (let i = 0; i < N; i++) { const v = HD.L[i] / 99; if (v < 0.08) continue; if (i % w < 106) { sl += v; nl++; } else { sr += v; nr++; } }
+        const ml = sl / (nl || 1), mr = sr / (nr || 1), target = Math.max(ml, mr);
+        this.gainL = clamp(target / (ml || 1) * 1.08, 1, 2); this.gainR = clamp(target / (mr || 1), 1, 1.8);
+        // Einblend-Reihenfolge: vom Arm (außen) zu den Fingerspitzen (innen), weich
+        this.app = new Float32Array(N);
+        for (let i = 0; i < N; i++) { const x = i % w, inner = x < 106 ? x / 106 : (w - x) / (w - 106); this.app[i] = 0.25 + inner * 1.5 + hash(i * 0.73) * 0.25; }
+        // Rose wie beim Start: Zeichen nach Dichte, satte Farben, Vignette, Einrast-Welle vom Kern
+        const R = ramp(), NR = R.length; this.RR_ = R;
+        const rw = RD.w, rh = RD.h, RN = rw * rh, CX = rw * 0.5, CY = rh * 0.42;
+        this.rt = new Int16Array(RN); this.rtone = new Float32Array(RN); this.rcol = new Float32Array(RN * 3); this.rtd = new Float32Array(RN); this.rz = new Float32Array(RN);
+        let rmax = 0; for (let i = 0; i < RN; i++) rmax = Math.max(rmax, Math.hypot(i % rw - CX, ((i / rw) | 0) - CY) * (RD.L[i] > 8 ? 1 : 0));
+        for (let i = 0; i < RN; i++) {
+          const c = i % rw, r = (i / rw) | 0, l = RD.L[i] / 99; this.rtone[i] = l;
+          const k = Math.pow(clamp((l - 0.08) / 0.92, 0, 1), 0.85);
+          this.rt[i] = clamp(Math.round(lerp(NR * 0.1, NR - 1, Math.pow(k, 0.6)) + (hash(i + 3) - 0.5) * 2), 0, NR - 1);
+          const rr = Math.hypot(c - CX, r - CY) / (rmax || 1), th = (Math.atan2(r - CY, c - CX) + Math.PI) / (2 * Math.PI);
+          let sp = th + rr * 1.5; sp -= Math.floor(sp);
+          this.rtd[i] = 0.15 + 1.2 * rr + 0.3 * sp + 0.12 * hash(i);
+          const ex = Math.hypot((c - rw / 2) / (rw / 2), (r - rh / 2) / (rh / 2)), vig = 1 - 0.32 * ss(0.5, 1.05, ex), sh = 0.7 + 0.3 * ss(0.05, 0.5, l), bo = 1.3 * vig * sh;
+          this.rcol[i * 3] = Math.min(255, RD.C[i * 3] * bo); this.rcol[i * 3 + 1] = Math.min(255, RD.C[i * 3 + 1] * bo); this.rcol[i * 3 + 2] = Math.min(255, RD.C[i * 3 + 2] * bo);
+          const dx = (c - CX) / (rw * 0.5), dy = (r - CY) / (rh * 0.55), q = 1 - dx * dx - dy * dy;
+          this.rz[i] = Math.sqrt(Math.max(0, q)) * 0.75 + 0.25 * l;      // Kuppel: Mitte wölbt sich nach vorn
+        }
+      },
+      pre(t, W, H) {
+        const N = W * H;
+        if (!this.vb || this.vb.length !== N) { this.vb = new Float32Array(N); this.zb = new Float32Array(N); this.ib = new Int32Array(N); this.cr = new Float32Array(N * 3); this.ch = new Array(N); }
+        this.vb.fill(0); this.zb.fill(-1e9); this.ch.fill(null); this.ib.fill(-1);
+        const ease = u => 1 - Math.pow(1 - clamp(u, 0, 1), 3), slide = ease(t / 3.2);
+        // weich pendelnde Kamera (nach rechts und zurück) + leichtes Nicken -> echte Tiefe sichtbar
+        const yaw = -0.5 + 1.0 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2 / 16)) - 0.3 * (1 - slide);
+        const pit = 0.22 + 0.09 * Math.sin(t * 0.37);
+        const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit), F = 170;
+        const L0 = [-0.18, -0.6, 0.78], Ll = Math.hypot(...L0), Lx = L0[0] / Ll, Ly = L0[1] / Ll, Lz = L0[2] / Ll;
+        const Hx = Lx, Hy = Ly, Hz = Lz + 1, Hl = Math.hypot(Hx, Hy, Hz);        // Halbvektor für Glanzlicht (Blick von vorn)
+        const rot = (X, Y, Z) => { const X1 = X * cy - Z * sy, Z1 = X * sy + Z * cy; return [X1, Y * cp - Z1 * sp, Y * sp + Z1 * cp]; };
+        const S = 0.8, half = 106, gap = 26, DEP = this.DEP;
+        for (let sy_ = 0; sy_ < HD.h; sy_++) for (let sx = 0; sx < HD.w; sx++) {
+          const si = sy_ * HD.w + sx, alb0 = HD.L[si] / 99; if (alb0 < 0.08) continue;
+          const left = sx < half, alb = Math.min(1, alb0 * (left ? this.gainL : this.gainR));
+          const X = (sx - half + (left ? -gap : gap)) * S + (left ? -1 : 1) * (1 - slide) * 26;
+          const Y = (sy_ - HD.h / 2 + 1) * 2.05 * S + (left ? 1 : -1) * Math.sin(t * 0.9) * 0.7 * ss(3, 4.2, t);
+          const Z = this.HZ[si] * DEP - DEP * 0.35 + (left ? -1 : 1) * (sx - half) * 0.1;
+          const [X1, Y1, Z2] = rot(X, Y, Z), pr = F / (F - Z2);
+          const gx = Math.round(W / 2 + X1 * pr), gy = Math.round(H / 2 + Y1 * pr / 2.05);
+          if (gx < 0 || gx >= W || gy < 0 || gy >= H) continue;
+          const [nx, ny, nz] = rot(this.NX[si], this.NY[si], this.NZ[si]);
+          const dif = Math.max(0, nx * Lx + ny * Ly + nz * Lz);
+          const spec = Math.pow(Math.max(0, (nx * Hx + ny * Hy + nz * Hz) / Hl), 28) * 0.9;
+          const rim = Math.pow(1 - Math.abs(nz), 3) * 0.45, fog = 0.72 + 0.28 * clamp((Z2 + 30) / 50, 0, 1);
+          const fade = ss(this.app[si], this.app[si] + 0.9, t);              // weich auftauchen
+          if (fade <= 0.01) continue;
+          const shade = Math.pow(clamp((alb * 0.35 + 0.65) * (0.2 + 0.92 * dif) * this.AO[si] * fog + rim * 0.5 + spec, 0, 1), left ? 0.78 : 1) * fade;
+          for (let ox = 0; ox <= (pr * S > 1.05 ? 1 : 0); ox++) {
+            const i = gy * W + gx + ox; if (gx + ox >= W || Z2 - ox * 0.4 <= this.zb[i]) continue;
+            this.zb[i] = Z2 - ox * 0.4; this.vb[i] = shade; this.ib[i] = si + (left ? 0 : 1e6);
+            let c = shade > 0.62 ? mix(SILVER, WHITE, Math.min(1, (shade - 0.62) / 0.38 + spec)) : mix(mix(KARMIN, [104, 98, 116], 0.55), SILVER, shade / 0.62);
+            if (fade < 1) c = mix(mix(KARMIN, [214, 60, 127], 0.4), c, ss(0.3, 1, fade));   // taucht in Rosé auf, wird dann silbern
+            this.cr[i * 3] = c[0]; this.cr[i * 3 + 1] = c[1]; this.cr[i * 3 + 2] = c[2];
+          }
+        }
+        // ---- Rose: echte Fläche im Raum, Schnittpunkt pro Zelle (sauber, ohne Lücken)
+        const grow = ss(2.3, 4.2, t); this.grow = grow; if (grow < 0.02) return;
+        const spin = 0.22 * Math.sin(t * 0.42), cs = Math.cos(spin), ssn = Math.sin(spin);
+        const WR = 40 * grow * (1 + 0.025 * Math.sin(t * 1.2)), HR = WR * RD.a * 1.0, Zc = 12;
+        const Cc = rot(0, 0.5 * Math.sin(t * 0.8), Zc), Ex = rot(cs, 0, -ssn), Ey = rot(0, 1, 0), En = rot(ssn, 0, cs);
+        const R = this.RR_, NR = R.length, T = t - 2.2, bound = Math.ceil(WR * 0.62);
+        for (let gy = Math.max(0, Math.floor(H / 2 - bound / 2.05 * 1.3)); gy < Math.min(H, Math.ceil(H / 2 + bound / 2.05 * 1.3)); gy++)
+          for (let gx = Math.max(0, Math.floor(W / 2 - bound * 1.3)); gx < Math.min(W, Math.ceil(W / 2 + bound * 1.3)); gx++) {
+            const sxp = gx - W / 2, syp = (gy - H / 2) * 2.05;
+            // sx*(F - Pz) = F*Px   und   sy*(F - Pz) = F*Py,  P = Cc + u*Ex + v*Ey
+            const a11 = F * Ex[0] + sxp * Ex[2], a12 = F * Ey[0] + sxp * Ey[2], b1 = sxp * F - sxp * Cc[2] - F * Cc[0];
+            const a21 = F * Ex[1] + syp * Ex[2], a22 = F * Ey[1] + syp * Ey[2], b2 = syp * F - syp * Cc[2] - F * Cc[1];
+            const det = a11 * a22 - a12 * a21; if (Math.abs(det) < 1e-6) continue;
+            const u = (b1 * a22 - a12 * b2) / det, v = (a11 * b2 - b1 * a21) / det;
+            const fu = u / WR + 0.5, fv = v / HR + 0.5; if (fu < 0 || fu >= 1 || fv < 0 || fv >= 1) continue;
+            const px = clamp(Math.round(fu * RD.w - 0.5), 0, RD.w - 1), py = clamp(Math.round(fv * RD.h - 0.5), 0, RD.h - 1), ri = py * RD.w + px;
+            const l = this.rtone[ri]; if (l < 0.1) continue;
+            const lockT = this.rtd[ri]; if (T < lockT - 0.6) continue;
+            const Pz = Cc[2] + u * Ex[2] + v * Ey[2] + En[2] * this.rz[ri] * WR * 0.22;
+            const i = gy * W + gx; if (Pz <= this.zb[i]) continue;
+            // Licht: Kuppel-Normale + Glanzband, das über die Blüte wandert
+            const gxR = (px - RD.w * 0.5) / (RD.w * 0.5), gyR = (py - RD.h * 0.42) / (RD.h * 0.55);
+            const nl = [gxR * 0.6 * cs + ssn * 0.7, gyR * 0.6, 0.7 * cs - gxR * 0.6 * ssn], n2 = rot(...nl), nL = Math.hypot(...n2);
+            const dif = clamp(0.62 + 0.55 * ((n2[0] * Lx + n2[1] * Ly + n2[2] * Lz) / nL), 0.35, 1.2);
+            const band = Math.max(0, 1 - Math.abs((fu + fv * 0.6) - ((t * 0.12) % 1.8 - 0.2)) * 9) * 0.35;
+            let r = this.rcol[ri * 3] * dif, g = this.rcol[ri * 3 + 1] * dif, b = this.rcol[ri * 3 + 2] * dif, val = clamp(l * dif + band * 0.4, 0, 1), chr = R[this.rt[ri]];
+            if (T < lockT) { const k = ss(0, 0.6, T - (lockT - 0.6)); chr = R[(hash(i + Math.floor(t * 22)) * NR * 0.6) | 0]; r = lerp(40, 150, k); g = lerp(4, 16, k); b = lerp(20, 80, k); val *= 0.3 + 0.4 * k; }
+            else { const fl = (1 - ss(0, 0.45, T - lockT)) * 0.95; r += (255 - r) * fl; g += (244 - g) * fl; b += (250 - b) * fl;
+              r += (255 - r) * band; g += (236 - g) * band; b += (244 - b) * band;
+              if (hash(ri + Math.floor(t * 3)) > 0.985) chr = R[clamp(this.rt[ri] + 2, 0, NR - 1)]; }   // leises Funkeln
+            this.zb[i] = Pz; this.vb[i] = val; this.ib[i] = -2; this.ch[i] = chr;
+            this.cr[i * 3] = Math.min(255, r); this.cr[i * 3 + 1] = Math.min(255, g); this.cr[i * 3 + 2] = Math.min(255, b);
+          }
+      },
+      cell(X, Y, t, x, y) {
+        const i = y * this.W + x, src = this.ib[i];
+        if (src === -2) return [this.vb[i], [this.cr[i * 3], this.cr[i * 3 + 1], this.cr[i * 3 + 2]], this.ch[i]];
+        const spark = ss(1.9, 2.3, t) * (1 - ss(3.0, 3.6, t));
+        if (spark > 0 && Math.hypot(X, Y) < 0.018 + 0.01 * Math.sin(t * 20)) return [1, WHITE, '*'];
+        if (src < 0) {
+          if (t > 4.4) for (let k = 0; k < 14; k++) {                       // Lichtteilchen fließen von den Händen zur Rose
+            const dir = k % 2 ? 1 : -1, u = ((t * 0.15 + hash(k * 5.7)) % 1), px = lerp(dir * 0.3, dir * 0.12, u), py = lerp(0.03 + (hash(k) - 0.5) * 0.1, 0, u) + Math.sin(u * 9 + k) * 0.015;
+            if (Math.abs(X - px) < 0.006 && Math.abs(Y - py) < 0.015) return [0.6 * Math.sin(u * Math.PI), k % 3 ? WHITE : [255, 170, 205], '.'];
+          }
+          return null;
+        }
+        const hv = this.vb[i]; if (hv < 0.05) return null;
+        let col = [this.cr[i * 3], this.cr[i * 3 + 1], this.cr[i * 3 + 2]];
+        return [hv, col];
+      }
+    },
     haende: {
       W: 220, H: 56, noDecode: true,
       init() {

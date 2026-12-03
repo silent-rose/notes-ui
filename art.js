@@ -196,5 +196,55 @@ const Art = (() => {
     return K;
   }
 
-  return { start, orbit };
+  /* ---------- Routine: Apothekenflasche mit LABOR-Etikett, dreht sich langsam (Etikett läuft in 3D mit) ---------- */
+  function bottle() {
+    const K = { W: 84, H: 38, lockBase: 0.15, lockSpread: 1.3, pulse: -9 };
+    const RB = 17.5, RC = 13.8, CX = K.W / 2, BR = '.,:;-=+*o#%@&8B';
+    const prof = y => {
+      if (y < 0.9) return [RC * Math.sqrt(Math.max(0, 1 - Math.pow((0.9 - y) / 0.9, 2))) * 0.97 + 0.01, 1];
+      if (y < 9.0) return [RC, 2];
+      if (y < 10.0) return [RC - 1.6, 3];
+      if (y < 11.6) return [lerp(RC - 1.6, RB, ss(10.0, 11.6, y)), 4];
+      if (y < 34.6) return [RB, 4];
+      if (y < 35.6) return [RB * Math.sqrt(Math.max(0, 1 - Math.pow((y - 34.6) / 1.0, 2))) + 0.01, 4];
+      return [0, 0];
+    };
+    const CIRC = Math.round(2 * Math.PI * RB), pad = t => { const n = Math.floor((CIRC - t.length) / 2); return (' '.repeat(n) + t + ' '.repeat(CIRC)).slice(0, CIRC); };
+    const TXT = [[17.3, pad('L A B O R'), 1], [21.6, pad('R O U T I N E'), 0.92], [23.5, pad('jeden Tag'), 0.75], [29.3, pad('früh  ·  abends'), 0.7]];
+    let rot = 0, tt = 0;
+    K.pre = t => { rot = t * 0.55; tt = t; };
+    K.ping = () => { K.pulse = tt; };
+    K.cell = (X, Y, t, c, r) => {
+      const yb = r - 0.5, [R0, part] = prof(yb);
+      if (!R0) { const sx = (c - CX + 0.5) / (RB * 1.25), sy = (r - 36.4) / 1.0, d = sx * sx + sy * sy; if (d < 1 && t > 1.2) return [0.12 * (1 - d) * ss(1.2, 2, t), [70, 95, 150], d < 0.4 ? ':' : '.']; return null; }
+      const ux = (c - CX + 0.5) / R0; if (Math.abs(ux) > 1) return null;
+      const nz = Math.sqrt(1 - ux * ux), dif = Math.max(0, ux * -0.55 + nz * 0.83), th = Math.asin(ux) + rot;
+      const broad = Math.exp(-Math.pow((ux + 0.42) / 0.16, 2)), sharp = Math.exp(-Math.pow((ux + 0.66) / 0.05, 2)), rimR = Math.exp(-Math.pow((ux - 0.9) / 0.08, 2));
+      let R, G, B, v, ch = null;
+      if (part === 1) { v = 0.55 + 0.35 * dif; R = 238 * v + 14; G = 240 * v + 14; B = 246 * v + 16; }
+      else if (part === 2) { const rib = Math.cos(th * 46); v = 0.26 + 0.5 * dif + 0.35 * broad + 0.5 * sharp + 0.07 * rib; R = 228 * v + 16 + 60 * rimR; G = 231 * v + 16 + 80 * rimR; B = 240 * v + 20 + 120 * rimR; if (yb > 1.2 && yb < 8.6) ch = rib > 0.55 ? '|' : rib < -0.55 ? ':' : null; }
+      else if (part === 3) { v = 0.08 + 0.2 * dif; R = 110 * v + 10; G = 115 * v + 10; B = 135 * v + 14; }
+      else {
+        v = 0.3 + 0.55 * dif + 0.4 * broad + 0.6 * sharp; R = 230 * v + 16 + 50 * rimR; G = 234 * v + 16 + 75 * rimR; B = 243 * v + 20 + 120 * rimR;
+        if (yb > 14.6 && yb < 31.4) {
+          const k = (yb - 14.6) / 16.8, wrap = 0.5 + 0.5 * nz, lt = (0.38 + 0.62 * dif) * wrap;
+          R = lerp(18, 36, k) * lt * 1.7 + 90 * broad + 160 * sharp; G = lerp(44, 110, k) * lt * 1.7 + 100 * broad + 170 * sharp; B = lerp(120, 205, k) * lt * 1.5 + 110 * broad + 180 * sharp;
+          v = 0.22 + 0.45 * dif * wrap + 0.3 * broad;
+          const u = ((th / (2 * Math.PI)) % 1 + 1) % 1, lc = Math.floor(u * CIRC) % CIRC;
+          if (yb < 15.2 || yb > 30.8) { R = G = B = 185 * wrap; B += 15; ch = '-'; v = 0.6; }
+          if (Math.round(yb - 26.4) === 0) { R = 70 * wrap + 40; G = 150 * wrap + 30; B = 235 * wrap; ch = '~'; v = 0.6; }
+          if (Math.round(yb - 19.3) === 0 && Math.abs(lc - CIRC / 2) < 9) { ch = '-'; R = G = B = 215 * wrap; v = 0.7; }
+          for (const [ty, str, br] of TXT) if (Math.round(yb - ty) === 0) { const q = str[lc]; if (q !== ' ') { ch = q; v = 0.95; const w = (180 + 75 * dif) * br * wrap + 30; R = w; G = w; B = w + 12; } }
+        }
+      }
+      // nach dem Abhaken: heller Ring läuft einmal von unten nach oben
+      const pu = t - K.pulse; if (pu > 0 && pu < 1.2) { const d = (36 - yb) / 36 - pu / 1.0, s = Math.exp(-d * d / 0.006) * (1 - pu / 1.2); R += (255 - R) * s; G += (255 - G) * s; B += (255 - B) * s; v += s; }
+      v = clamp(v, 0, 1); if (v < 0.05 && !ch) return null;
+      if (!ch) ch = BR[clamp(Math.round(Math.pow(v, 0.85) * (BR.length - 1) + (hash(r * 97 + c) - 0.5) * 1.2), 0, BR.length - 1)];
+      return [v, [Math.min(255, R), Math.min(255, G), Math.min(255, B)], ch];
+    };
+    return K;
+  }
+
+  return { start, orbit, bottle };
 })();

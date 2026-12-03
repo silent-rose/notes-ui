@@ -307,3 +307,58 @@ body.t-out #stage,body.t-out #bar{transition:opacity .6s ease,filter .6s ease;op
 .tattr{position:absolute;right:8px;bottom:6px;z-index:3;font:10px var(--sans);color:rgba(255,255,255,.45)}
 .slog{padding:12px 14px;border-radius:14px;background:#0a0a0b;font:11.5px/1.5 var(--mono);color:#7a7a7a;white-space:pre-wrap;max-height:160px;overflow:auto}
 .linkbtn{display:block;margin:16px auto 0;background:none;border:0;color:var(--mute);font-size:12.5px;text-decoration:underline;cursor:pointer}
+
+/* ---------- 3.4: Gebet übersichtlicher ---------- */
+.pnext .pl{display:flex;align-items:center;gap:8px}
+.pnext .ptag{font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--soft)}
+.pnext .pn .pnm{font:400 30px var(--serif)}
+.pnext .pu{display:block}
+.prow .pnm{flex-direction:row;align-items:baseline;gap:10px}
+.prow .pnm small{font-size:13px}
+.prow.on{box-shadow:inset 3px 0 0 var(--rose)}
+.prow.past .pnm::after{content:"✓";font-size:11px;color:var(--mute);margin-left:2px}
+.compass{height:330px;max-width:380px}
+.list.pset{margin-top:14px}
+
+/* ---------- 3.4: Routine ---------- */
+.artwrap:has(.bottle){height:330px}
+.r-routine,.room.r-routine{--acc:#5096f0;--accg:rgba(80,150,240,.45)}
+.rtoday{display:flex;flex-direction:column;gap:10px}
+.ritem{background:var(--card);border-radius:20px;padding:14px 16px}
+html[data-mode="nacht"] .ritem,html[data-mode="nacht"] .rcal{border:1px solid rgba(255,255,255,.06)}
+.rname{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+.rname .dot{flex:none;width:9px;height:9px;border-radius:50%}
+.rname .linkbtn{margin:0 0 0 auto;font-size:12px}
+.rslots{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+.rslot{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:13px 14px;border-radius:15px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .35s,border-color .35s,box-shadow .35s,transform .12s}
+.rslot:active{transform:scale(.97)}
+.rslot .k{font-size:12px;color:var(--mute);letter-spacing:.02em}
+.rslot .v{font-size:15px;font-weight:600}
+.rslot.done{background:linear-gradient(160deg,rgba(var(--c),.32),rgba(var(--c),.08));border-color:rgba(var(--c),.6);box-shadow:0 0 22px rgba(var(--c),.18)}
+.rslot.done .v::after{content:"  ✓"}
+.rtabs{margin:0 0 10px;overflow-x:auto;scrollbar-width:none;align-self:flex-start;width:max-content;max-width:100%}
+.rcal{background:var(--card);border-radius:20px;padding:14px}
+.rnav{display:flex;align-items:center;justify-content:space-between}
+.rnav b{font-weight:600;font-size:15px}
+.rnav button{width:36px;height:32px;border-radius:10px;border:0;background:rgba(255,255,255,.07);color:var(--soft);font-size:16px;cursor:pointer}
+.rnav button.off{opacity:.3}
+.rgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.rgrid .wd{font:10px var(--mono);color:var(--mute);text-align:center;letter-spacing:.06em}
+.rday{aspect-ratio:1;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);color:var(--soft);font:12px var(--mono);cursor:pointer;padding:0}
+.rday.today{outline:1.5px solid rgba(255,255,255,.55);outline-offset:1px}
+.rday.pick{outline:2px solid var(--rose);outline-offset:1px}
+.rday.fut{opacity:.3;cursor:default}
+.rday.out{visibility:hidden}
+.rpick{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.rpick .pl{font-size:13px;color:var(--mute)}
+.rstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.rstats div{display:flex;flex-direction:column;gap:2px;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.04)}
+.rstats b{font:600 21px var(--mono)}
+.rstats span{font-size:11px;color:var(--mute)}
+.rslotedit{display:flex;flex-direction:column;gap:8px}
+.rsl{display:flex;align-items:center;gap:8px}
+.rsl .field{margin-top:0}
+.rsl .field[type=time]{flex:0 0 120px;font-family:var(--mono)}
+.rcols{display:flex;gap:12px}
+.rcol{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.rcol.on{border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.35)}

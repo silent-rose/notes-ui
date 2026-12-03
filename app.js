@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const APPV = '3.3.0';
+  const APPV = '3.4.0';
   const LOCK_MS = 60000;
   const $ = id => document.getElementById(id);
   const view = $('view'), scroller = $('scroll'), toast = $('toast');
@@ -25,6 +25,7 @@
     pin: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 20s-6-5.6-6-10.2A6 6 0 0 1 17 9.8C17 14.4 11 20 11 20z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="11" cy="9.8" r="2.2" fill="#6fb7ff"/></svg>',
     orbit: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="3" fill="currentColor"/><ellipse cx="11" cy="11" rx="9" ry="4" fill="none" stroke="currentColor" stroke-width="1.3" transform="rotate(-18 11 11)"/><circle cx="18.6" cy="8.4" r="1.6" fill="#e8b75a"/></svg>',
     kaaba: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 7l7-3 7 3v9l-7 3-7-3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M4 9.5l7 3 7-3" fill="none" stroke="#e6b450" stroke-width="1.6"/><path d="M11 12.5V19" stroke="currentColor" stroke-width="1.2"/></svg>',
+    drop: '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 3.5c2.8 3.6 5.5 6.6 5.5 9.8a5.5 5.5 0 0 1-11 0c0-3.2 2.7-6.2 5.5-9.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.6 13.6a2.6 2.6 0 0 0 2.4 2.5" fill="none" stroke="#6fb7ff" stroke-width="1.5" stroke-linecap="round"/></svg>',
     sun: '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
   };
   let tt; function say(m, ms) { toast.textContent = m; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), ms || 2400); }
@@ -44,9 +45,9 @@
   applyMode();
 
   /* ---------- Update-Wächter ---------- */
-  let updateBlocked = false;
+  let updateBlocked = false, swReg = null;
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    navigator.serviceWorker.register('sw.js').then(reg => { swReg = reg;
       const watch = () => { if (navigator.serviceWorker.controller) updateWarning(); };
       if ((reg.installing || reg.waiting) && navigator.serviceWorker.controller) updateWarning();
       reg.update().catch(() => {});
@@ -57,7 +58,15 @@
   function updateWarning() {
     updateBlocked = true; $('upd').hidden = false;
   }
-  $('updYes').onclick = () => { updateBlocked = false; $('upd').hidden = true; say('Okay. Die neue Version gilt ab dem nächsten Öffnen.'); };
+  // „Ja, das war ich“: neue Version sofort aktivieren (Labor wird dabei gesperrt und neu geladen)
+  $('updYes').onclick = async () => {
+    updateBlocked = false; $('updYes').disabled = true; $('updYes').textContent = 'Wird neu gestartet …';
+    try { await flush(); } catch (_) {}
+    const go = w => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage({ t: 'skip' }); setTimeout(() => location.reload(), 4000); };
+    const w = swReg && (swReg.waiting || swReg.installing);
+    if (!w) { $('upd').hidden = true; say('Okay. Die neue Version gilt ab dem nächsten Öffnen.'); return; }
+    if (w.state === 'installed') go(w); else w.addEventListener('statechange', () => { if (w.state === 'installed') go(w); });
+  };
   $('updNo').onclick = () => {
     $('upd').hidden = true; updateBlocked = true;
     if (Vault.open) { lock(); return; }
@@ -180,7 +189,7 @@
     return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
   }
   function homeView(toNotes) {
-    screen = 'home'; killHero(); stopArt(); freeUrls(); dock(toNotes ? 'notes' : 'home');
+    screen = 'home'; killHero(); stopArt(); stopPrayer(); freeUrls(); dock(toNotes ? 'notes' : 'home');
     const hr = new Date().getHours();
     const greet = hr < 5 ? 'Gute Nacht.' : hr < 11 ? 'Guten Morgen.' : hr < 17 ? 'Hallo.' : hr < 22 ? 'Guten Abend.' : 'Gute Nacht.';
     const modeBtn = h('button', { class: 'mode', type: 'button', 'aria-label': 'Stimmung wechseln' }, svg(mode === 'abend' ? ICON.moon : ICON.sun));
@@ -199,6 +208,16 @@
     const aboCard = h('button', { class: 'row', type: 'button', onclick: aboView },
       h('span', { class: 'ic' }, svg(ICON.orbit)),
       h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Abos'), h('span', { class: 'pv' }, ab.length ? eur(aSum) + ' pro Monat · ' + ab.length + (ab.length === 1 ? ' Abo' : ' Abos') : 'Was dich jeden Monat kostet')),
+      h('span', { class: 'dt' }, '›'));
+    let prayPv = 'Zeiten & Qibla-Kompass'; try { const n = nextPrayer(); prayPv = n.name + ' ' + (n.day ? 'morgen ' : '') + clock(n.at) + ' · ' + untilText(n.at); } catch (_) {}
+    const prayCard = h('button', { class: 'row', type: 'button', onclick: () => prayerView(0) },
+      h('span', { class: 'ic' }, svg(ICON.kaaba)),
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Gebet'), h('span', { class: 'pv' }, prayPv)),
+      h('span', { class: 'dt' }, '›'));
+    let rtPv = 'Täglich abhaken'; try { const R = rtData(), k = iso(Date.now()); let a = 0, b = 0; for (const x of R.items) { b += x.slots.length; a += Math.round(rtFrac(k, x) * x.slots.length); } if (b) rtPv = a + ' von ' + b + ' heute erledigt'; } catch (_) {}
+    const rtCard = h('button', { class: 'row', type: 'button', onclick: () => routineView() },
+      h('span', { class: 'ic' }, svg(ICON.drop)),
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Routine'), h('span', { class: 'pv' }, rtPv)),
       h('span', { class: 'dt' }, '›'));
     const stdCard = isIOS ? null : h('button', { class: 'row', type: 'button', onclick: standortView },
       h('span', { class: 'ic' }, svg(ICON.pin)),
@@ -221,9 +240,9 @@
     q.addEventListener('input', renderList);
     show(h('header', { class: 'hi' }, h('div', {}, h('h1', {}, greet), h('p', {}, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))),
       h('div', { class: 'tr' }, modeBtn, h('span', { class: 'safe' }, svg(ICON.lockS), 'geschützt'))),
-      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), h('div', { class: 'list' }, aboCard, stdCard, filesCard), sec, search, list);
+      stage, h('div', { class: 'sec' }, h('h2', {}, 'Räume')), h('div', { class: 'list' }, prayCard, rtCard, aboCard, stdCard, filesCard), sec, search, list);
     renderList();
-    const play = () => { killHero(); glowc.classList.remove('on'); void glowc.offsetWidth; glowc.classList.add('on'); stopHero = Heroes.start(canvas, 'haende', { glow: MODES[mode].glow }); };
+    const play = () => { killHero(); glowc.classList.remove('on'); void glowc.offsetWidth; glowc.classList.add('on'); stopHero = Heroes.start(canvas, 'haende3d', { glow: MODES[mode].glow }); };
     canvas.onclick = play; requestAnimationFrame(play);
     if (toNotes) requestAnimationFrame(() => { sec.scrollIntoView({ behavior: 'smooth' }); });
   }
@@ -473,7 +492,7 @@
   function tileMap(onPick) {
     const T = 256, el = h('div', { class: 'tmap' }), layer = h('div', { class: 'tlayer' }), pinT = h('i', { class: 'tpin' }), pinV = h('i', { class: 'tpin live' });
     const zin = h('button', { class: 'tz', type: 'button', 'aria-label': 'Hineinzoomen' }, '+'), zout = h('button', { class: 'tz', type: 'button', 'aria-label': 'Herauszoomen' }, '−');
-    el.append(layer, pinT, pinV, h('div', { class: 'tzw' }, zin, zout), h('span', { class: 'tattr' }, '© OpenStreetMap'));
+    el.append(layer, pinT, pinV, h('div', { class: 'tzw' }, zin, zout), h('span', { class: 'tattr' }, '© OpenStreetMap-Mitwirkende'));
     pinT.hidden = pinV.hidden = true;
     let z = 5, lat = 50.5, lon = 10, tgt = null, virt = null, alive = true;
     const cache = new Map(), shown = new Map(), loading = new Set();
@@ -635,6 +654,259 @@
     upd(); stTimer = setInterval(poll, 2000);
   }
 
+  /* ---------- Gebetsraum (hinter dem Labor-Schloss) ---------- */
+  const PKEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  const pset = () => { const d = Vault.data; if (!d.prayer || typeof d.prayer !== 'object') d.prayer = { name: Prayer.DEFAULT.name, lat: Prayer.DEFAULT.lat, lon: Prayer.DEFAULT.lon, asr: 1, off: {} }; return d.prayer; };
+  const clock = d => d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  function untilText(at) { const m = Math.max(0, Math.ceil((at - Date.now()) / 60000)), hh = Math.floor(m / 60), mm = m % 60; return m <= 0 ? 'jetzt' : 'in ' + (hh ? hh + ' Std ' : '') + mm + ' Min'; }
+  function dayTimes(off) { const d = new Date(); d.setDate(d.getDate() + (off || 0)); d.setHours(12, 0, 0, 0); return Prayer.times(d, pset()); }
+  function nextPrayer() {
+    const now = Date.now();
+    for (const day of [0, 1]) { const t = dayTimes(day); for (const k of PKEYS) { if (k === 'sunrise') continue; if (t[k] > now) return { key: k, name: Prayer.NAMES[k], at: t[k], day }; } }
+    const t = dayTimes(1); return { key: 'fajr', name: Prayer.NAMES.fajr, at: t.fajr, day: 1 };
+  }
+  function prevPrayer() {
+    const now = Date.now(), t = dayTimes(0); let p = null;
+    for (const k of PKEYS) if (k !== 'sunrise' && t[k] <= now) p = { key: k, at: t[k] };
+    return p || { key: 'isha', at: dayTimes(-1).isha, yesterday: true };
+  }
+  function hijri(d) { try { return new Intl.DateTimeFormat('de-DE-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(d).replace(/\s*(AH|n\. ?H\.?)$/i, ''); } catch (_) { return ''; } }
+  let compass = null, prTimer = null;
+  function stopPrayer() { if (compass) { compass.stop(); compass = null; } clearInterval(prTimer); prTimer = null; }
+  const PAR = { fajr: 'الفجر', sunrise: 'الشروق', dhuhr: 'الظهر', asr: 'العصر', maghrib: 'المغرب', isha: 'العشاء' };
+  function prayerView(dayOff) {
+    screen = 'prayer'; killHero(); stopArt(); stopPrayer(); dock('');
+    dayOff = dayOff || 0;
+    const st = pset(), t = dayTimes(dayOff), base = new Date(); base.setDate(base.getDate() + dayOff);
+    const back = h('button', { class: 'back', type: 'button', onclick: () => { stopPrayer(); homeView(); } }, '‹ Start');
+    const seg = h('div', { class: 'seg', role: 'tablist' },
+      h('button', { type: 'button', class: dayOff ? '' : 'on', onclick: () => prayerView(0) }, 'Heute'),
+      h('button', { type: 'button', class: dayOff ? 'on' : '', onclick: () => prayerView(1) }, 'Morgen'));
+    // Nächstes Gebet: groß, mit Countdown und Fortschritt seit dem letzten
+    const np = nextPrayer(), bar = h('i'), cnt = h('span', { class: 'pu' }), nm = h('span', { class: 'pnm' }), tm = h('b', {}), tag = h('em', { class: 'ptag' });
+    const upd = () => {
+      const n = nextPrayer(), p = prevPrayer();
+      nm.textContent = n.name; tm.textContent = clock(n.at); tag.textContent = n.day ? 'morgen' : ''; tag.hidden = !n.day;
+      cnt.textContent = untilText(n.at);
+      bar.style.width = Math.round(Math.min(1, Math.max(0, (Date.now() - p.at) / (n.at - p.at))) * 100) + '%';
+    };
+    const nextCard = h('div', { class: 'pnext' }, h('div', { class: 'pl' }, 'Nächstes Gebet', tag), h('div', { class: 'pn' }, nm, tm), cnt, h('div', { class: 'pbar' }, bar));
+    upd(); prTimer = setInterval(() => { upd(); }, 15000);
+    // Tageszeiten: eine Zeile pro Gebet, Arabisch klein daneben
+    const pp = prevPrayer(), list = h('div', { class: 'ptimes' });
+    for (const k of PKEYS) {
+      const isNext = !dayOff && !np.day && k === np.key, isNow = !dayOff && !pp.yesterday && k === pp.key, past = !dayOff && t[k] < Date.now() && !isNow;
+      list.append(h('div', { class: 'prow' + (isNext ? ' on' : '') + (isNow ? ' now' : '') + (past ? ' past' : '') + (k === 'sunrise' ? ' sun' : '') },
+        h('span', { class: 'pnm' }, Prayer.NAMES[k], h('small', { lang: 'ar', dir: 'rtl' }, PAR[k])),
+        isNow ? h('em', {}, 'jetzt') : isNext ? h('em', { class: 'nx' }, 'als Nächstes') : null,
+        h('b', {}, clock(t[k]))));
+    }
+    // Qibla
+    const q = Prayer.qibla(st.lat, st.lon), km = Prayer.distanceKm(st.lat, st.lon);
+    const cv = h('canvas', { class: 'compass', 'aria-label': 'Qibla-Kompass' });
+    const status = h('div', { class: 'cstat' }, 'Die rosa Nadel zeigt nach Mekka');
+    const startBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Kompass starten');
+    startBtn.onclick = async () => {
+      const ok = compass && await compass.enable();
+      if (!ok) { status.textContent = 'Kompass nicht verfügbar – Richtung: ' + Math.round(q) + '° von Norden'; return; }
+      startBtn.hidden = true; status.textContent = 'Handy flach halten und drehen, bis die Nadel zur Marke oben zeigt';
+    };
+    const qcard = h('div', { class: 'qcard' }, cv, status,
+      h('div', { class: 'qchips' }, h('span', {}, 'Qibla ', h('b', {}, Math.round(q) + '°')), h('span', {}, 'Mekka ', h('b', {}, Math.round(km).toLocaleString('de-DE') + ' km'))),
+      startBtn);
+    const setRow = h('button', { class: 'row', type: 'button', onclick: () => { stopPrayer(); prayerSettings(); } },
+      h('span', { class: 'tx' }, h('span', { class: 'ti' }, 'Ort & Feinabgleich'), h('span', { class: 'pv' }, st.name + ' · Asr ' + (st.asr === 2 ? 'Hanafi' : 'Standard'))), h('span', { class: 'dt' }, '›'));
+    show(back,
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Gebet'), h('p', {}, base.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (hijri(base) ? ' · ' + hijri(base) : ''))), seg),
+      dayOff ? null : nextCard, list,
+      h('div', { class: 'sec' }, h('h2', {}, 'Qibla')), qcard,
+      h('div', { class: 'list pset' }, setRow));
+    compass = startCompass(cv, q, found => { status.textContent = found ? 'Qibla gefunden' : 'Handy flach halten und drehen, bis die Nadel zur Marke oben zeigt'; status.classList.toggle('found', found); });
+    const c = compass;
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && c === compass) { c.play(); io.disconnect(); } }, { threshold: 0.5 });
+      io.observe(cv);
+    } else c.play();
+    cv.onclick = () => { if (!c.live) c.play(); };
+  }
+  function prayerSettings() {
+    screen = 'prayer'; dock('');
+    const st = pset(); st.off = st.off || {};
+    const back = h('button', { class: 'back', type: 'button', onclick: () => prayerView() }, '‹ Gebet');
+    const rows = h('div', { class: 'ptimes' });
+    const draw = () => {
+      rows.textContent = ''; const tt = dayTimes(0);
+      for (const k of PKEYS) {
+        const v = st.off[k] || 0;
+        const minus = h('button', { class: 'adj', type: 'button', 'aria-label': Prayer.NAMES[k] + ' eine Minute früher', onclick: async () => { st.off[k] = v - 1; await Vault.save(); draw(); } }, '−');
+        const plus = h('button', { class: 'adj', type: 'button', 'aria-label': Prayer.NAMES[k] + ' eine Minute später', onclick: async () => { st.off[k] = v + 1; await Vault.save(); draw(); } }, '+');
+        rows.append(h('div', { class: 'prow' }, h('span', {}, Prayer.NAMES[k]), h('span', { class: 'adjw' }, minus, h('b', {}, clock(tt[k])), plus), h('small', { class: 'o' }, (v > 0 ? '+' : '') + v)));
+      }
+    };
+    draw();
+    const asrBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Asr: ' + (st.asr === 2 ? 'Hanafi (später)' : 'Standard (Schafii)'));
+    asrBtn.onclick = async () => { st.asr = st.asr === 2 ? 1 : 2; await Vault.save(); prayerSettings(); };
+    const locBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Aktuellen Standort verwenden');
+    const err = h('div', { class: 'err' });
+    locBtn.onclick = () => {
+      if (!navigator.geolocation) { err.textContent = 'Standort nicht verfügbar.'; return; }
+      externalUntil = Date.now() + 60000;
+      navigator.geolocation.getCurrentPosition(async p => {
+        externalUntil = 0;
+        st.lat = Math.round(p.coords.latitude * 1000) / 1000; st.lon = Math.round(p.coords.longitude * 1000) / 1000; st.name = 'Eigener Standort';
+        await Vault.save(); say('Standort übernommen (auf ~100 m gerundet, verschlüsselt gespeichert).', 3500); prayerSettings();
+      }, () => { externalUntil = 0; err.textContent = 'Standort wurde nicht freigegeben.'; }, { enableHighAccuracy: false, timeout: 15000 });
+    };
+    const resetBtn = h('button', { class: 'btn ghost', type: 'button', onclick: async () => { st.lat = Prayer.DEFAULT.lat; st.lon = Prayer.DEFAULT.lon; st.name = Prayer.DEFAULT.name; await Vault.save(); prayerSettings(); } }, 'Zurück auf ' + Prayer.DEFAULT.name);
+    show(back, h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Feinabgleich'), h('p', {}, 'Minuten an die Zeiten deiner Masjid anpassen'))),
+      rows, asrBtn, h('div', { class: 'sec' }, h('h2', {}, 'Ort')), h('div', { class: 'note' }, 'Aktuell: ' + st.name + ' (' + st.lat.toFixed(3) + ', ' + st.lon.toFixed(3) + '). Der Ort wird nur verschlüsselt im Labor gespeichert und nie gesendet.'),
+      locBtn, err, resetBtn);
+  }
+
+  /* ---------- Routine: tägliche Anwendungen abhaken (z. B. Minoxidil früh/abends, Melatonin abends) ---------- */
+  const RT_COL = { blau: [80, 150, 240], rose: [226, 70, 136], gold: [236, 186, 96], lila: [176, 124, 236], mint: [96, 210, 170] };
+  const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'], WDS = ['MO', 'DI', 'MI', 'DO', 'FR', 'SA', 'SO'];
+  const hm = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
+  function rtData() {
+    const d = Vault.data;
+    if (!d.routine || typeof d.routine !== 'object' || !Array.isArray(d.routine.items)) d.routine = { items: [
+      { id: uid(), name: 'Minoxidil', col: 'blau', slots: [{ k: uid(), label: 'Früh', time: '08:00' }, { k: uid(), label: 'Abend', time: '21:30' }] },
+      { id: uid(), name: 'Melatonin', col: 'lila', slots: [{ k: uid(), label: 'Abend', time: '22:30' }] }], log: {}, sel: null };
+    if (!d.routine.log || typeof d.routine.log !== 'object') d.routine.log = {};
+    return d.routine;
+  }
+  const rtCol = it => Object.hasOwn(RT_COL, it.col) ? RT_COL[it.col] : RT_COL.blau;
+  const rtDay = (k, it) => { const L = rtData().log; return (L[k] && L[k][it.id]) || {}; };
+  const rtFrac = (k, it) => { const r = rtDay(k, it); return it.slots.length ? it.slots.filter(s => r[s.k]).length / it.slots.length : 0; };
+  async function rtToggle(k, it, s) {
+    const L = rtData().log, day = L[k] || (L[k] = {}), r = day[it.id] || (day[it.id] = {});
+    if (r[s.k]) delete r[s.k]; else r[s.k] = k === iso(Date.now()) ? hm() : '✓';
+    if (!Object.keys(r).length) delete day[it.id]; if (!Object.keys(day).length) delete L[k];
+    await Vault.save(); return !!(L[k] && L[k][it.id] && L[k][it.id][s.k]);
+  }
+  function rtStreak(it) { const d = dayStart(Date.now()); if (rtFrac(iso(d), it) < 1) d.setDate(d.getDate() - 1); let n = 0; while (rtFrac(iso(d), it) >= 1 && n < 5000) { n++; d.setDate(d.getDate() - 1); } return n; }
+  function rtMonth(it) { const t = dayStart(Date.now()), d = new Date(t.getFullYear(), t.getMonth(), 1); let a = 0, b = 0; for (; d <= t; d.setDate(d.getDate() + 1)) { b += it.slots.length; a += rtFrac(iso(d), it) * it.slots.length; } return b ? Math.round(a / b * 100) : 0; }
+  const rtTotal = it => { let n = 0; for (const day of Object.values(rtData().log)) { const r = day[it.id]; if (r) n += it.slots.filter(s => r[s.k]).length; } return n; };
+  function dayFill(el, f, rgb, it, r) {
+    const c = 'rgba(' + rgb.join(',') + ',';
+    if (f >= 1) { el.style.cssText = 'background:linear-gradient(135deg,' + c + '.95),' + c + '.6));color:#fff;border-color:transparent;box-shadow:0 0 12px ' + c + '.35)'; return; }
+    if (f <= 0) return;
+    if (it.slots.length === 2) { const first = !!r[it.slots[0].k]; el.style.cssText = 'background:linear-gradient(135deg,' + (first ? c + '.7) 0 50%,transparent 50%' : 'transparent 50%,' + c + '.7) 50%') + ')'; return; }
+    el.style.cssText = 'background:linear-gradient(0deg,' + c + '.6) ' + Math.round(f * 100) + '%,transparent ' + Math.round(f * 100) + '%)';
+  }
+  let rtMonthOff = 0, rtPick = null, rtHero = null;
+  function routineView(keep) {
+    screen = 'routine'; killHero(); stopPrayer(); dock('');
+    if (keep !== true || !rtHero || !art || art.K !== rtHero.K) { stopArt(); const K = Art.bottle(); rtHero = { K, wrap: heroArt(K, 'bottle') }; }
+    const R = rtData(), items = R.items, today = iso(Date.now());
+    if (!items.find(i => i.id === R.sel)) R.sel = items[0] ? items[0].id : null;
+    const it = items.find(i => i.id === R.sel);
+    const bottle = rtHero.K, hero = rtHero.wrap;
+    // Heute: jede Routine mit ihren Zeitpunkten als Knöpfe
+    const todayBox = h('div', { class: 'rtoday' });
+    for (const x of items) {
+      const rgb = rtCol(x), r = rtDay(today, x);
+      const chips = h('div', { class: 'rslots' });
+      for (const s of x.slots) {
+        const done = !!r[s.k];
+        chips.append(h('button', { class: 'rslot' + (done ? ' done' : ''), type: 'button', style: '--c:' + rgb.join(','), onclick: async () => { const on = await rtToggle(today, x, s); if (on) { bottle.ping && bottle.ping(); say(x.name + ' · ' + s.label + ' erledigt'); } routineView(true); } },
+          h('span', { class: 'k' }, s.label + ' · ' + s.time), h('span', { class: 'v' }, done ? (r[s.k] === '✓' ? 'erledigt' : 'um ' + r[s.k]) : 'antippen')));
+      }
+      todayBox.append(h('div', { class: 'ritem' }, h('div', { class: 'rname' }, h('i', { class: 'dot', style: 'background:rgb(' + rgb.join(',') + ');box-shadow:0 0 10px rgba(' + rgb.join(',') + ',.6)' }), x.name,
+        h('button', { class: 'linkbtn', type: 'button', onclick: () => routineEdit(x.id) }, 'bearbeiten')), chips));
+    }
+    if (!items.length) todayBox.append(h('div', { class: 'empty' }, 'Noch keine Routine. Tipp auf „Routine hinzufügen“.'));
+    const parts = [h('button', { class: 'back', type: 'button', onclick: () => { stopArt(); homeView(); } }, '‹ Start'),
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Routine'), h('p', {}, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })))),
+      hero, h('div', { class: 'sec' }, h('h2', {}, 'Heute')), todayBox];
+    if (it) {
+      // Auswahl, welche Routine im Kalender gezeigt wird
+      const tabs = h('div', { class: 'seg rtabs' }); for (const x of items) tabs.append(h('button', { type: 'button', class: x.id === it.id ? 'on' : '', onclick: async () => { R.sel = x.id; rtPick = null; await Vault.save(); routineView(true); } }, x.name));
+      const rgb = rtCol(it), now = new Date(), view0 = new Date(now.getFullYear(), now.getMonth() + rtMonthOff, 1), tday = dayStart(Date.now());
+      const grid = h('div', { class: 'rgrid' }); WDS.forEach(w => grid.append(h('div', { class: 'wd' }, w)));
+      const first = (view0.getDay() + 6) % 7, days = new Date(view0.getFullYear(), view0.getMonth() + 1, 0).getDate();
+      for (let i = 0; i < first; i++) grid.append(h('div', { class: 'rday out' }));
+      for (let n = 1; n <= days; n++) {
+        const d = new Date(view0.getFullYear(), view0.getMonth(), n), k = iso(d), fut = d > tday;
+        const el = h('button', { class: 'rday' + (k === today ? ' today' : '') + (fut ? ' fut' : '') + (k === rtPick ? ' pick' : ''), type: 'button' }, String(n));
+        el.disabled = fut;
+        dayFill(el, rtFrac(k, it), rgb, it, rtDay(k, it));
+        if (!fut) el.onclick = () => { rtPick = rtPick === k ? null : k; routineView(true); };
+        grid.append(el);
+      }
+      const nav = h('div', { class: 'rnav' }, h('button', { type: 'button', onclick: () => { rtMonthOff--; rtPick = null; routineView(true); } }, '‹'),
+        h('b', {}, MON[view0.getMonth()] + ' ' + view0.getFullYear()),
+        h('button', { type: 'button', class: rtMonthOff >= 0 ? 'off' : '', onclick: () => { if (rtMonthOff < 0) { rtMonthOff++; rtPick = null; routineView(true); } } }, '›'));
+      let pick = null;
+      if (rtPick) {
+        const pd = new Date(rtPick + 'T12:00:00'), r = rtDay(rtPick, it), ch = h('div', { class: 'rslots' });
+        for (const s of it.slots) ch.append(h('button', { class: 'rslot' + (r[s.k] ? ' done' : ''), type: 'button', style: '--c:' + rgb.join(','), onclick: async () => { await rtToggle(rtPick, it, s); routineView(true); } }, h('span', { class: 'k' }, s.label), h('span', { class: 'v' }, r[s.k] ? 'erledigt' : 'nachtragen')));
+        pick = h('div', { class: 'rpick' }, h('div', { class: 'pl' }, pd.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })), ch);
+      }
+      const stats = h('div', { class: 'rstats' }, h('div', {}, h('b', {}, String(rtStreak(it))), h('span', {}, 'Tage in Folge')), h('div', {}, h('b', {}, rtMonth(it) + '%'), h('span', {}, 'dieser Monat')), h('div', {}, h('b', {}, String(rtTotal(it))), h('span', {}, 'insgesamt')));
+      parts.push(h('div', { class: 'sec' }, h('h2', {}, 'Verlauf')), items.length > 1 ? tabs : null, h('div', { class: 'rcal' }, nav, grid, pick, stats));
+    }
+    // Erinnerungen über den Kalender des Handys (ohne Server)
+    const icsBtn = h('button', { class: 'btn ghost', type: 'button', onclick: routineIcs }, 'Erinnerungen in den Kalender');
+    parts.push(h('button', { class: 'btn ghost', type: 'button', onclick: () => routineEdit(null) }, 'Routine hinzufügen'),
+      h('div', { class: 'sec' }, h('h2', {}, 'Erinnerung')),
+      h('div', { class: 'note' }, 'Das Labor kann dich nicht erinnern, wenn es zu ist. Darum legt dieser Knopf für jeden Zeitpunkt einen täglichen Termin mit Hinweis im Kalender deines Handys an – ohne Server. Im Titel steht nur „Routine“. Danach die Datei öffnen und „Alle hinzufügen“ tippen.'), icsBtn);
+    show(h('div', { class: 'room r-routine' }, ...parts));
+  }
+  async function routineIcs() {
+    const R = rtData(), d = new Date(), ds = iso(d).replace(/-/g, ''), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const ev = [];
+    R.items.forEach((it, i) => it.slots.forEach((s, j) => {
+      const [hh, mm] = (s.time || '08:00').split(':'), title = 'Routine' + (R.items.length > 1 ? ' ' + (i + 1) : '') + ' · ' + s.label;
+      ev.push(['BEGIN:VEVENT', 'UID:labor-routine-' + it.id + '-' + s.k + '@labor', 'DTSTAMP:' + stamp, 'DTSTART:' + ds + 'T' + hh.padStart(2, '0') + mm.padStart(2, '0') + '00', 'DURATION:PT5M', 'RRULE:FREQ=DAILY',
+        'SUMMARY:' + title.replace(/[,;\\]/g, ' '), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Routine', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'].join('\r\n'));
+    }));
+    if (!ev.length) { say('Noch keine Zeiten eingetragen.'); return; }
+    const text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Labor//Routine//DE', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n');
+    const file = new File([text], 'routine.ics', { type: 'text/calendar' });
+    externalUntil = Date.now() + 120000;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); }
+      say('Kalenderdatei erstellt. Öffnen und „Alle hinzufügen“ tippen.', 4000);
+    } catch (e) { if (e.name !== 'AbortError') say('Konnte die Datei nicht erstellen.'); }
+    externalUntil = 0;
+  }
+  function routineEdit(id) {
+    screen = 'routine'; stopArt(); dock('');
+    const R = rtData(), it = id ? R.items.find(i => i.id === id) : null;
+    const draft = it ? { name: it.name, col: it.col, slots: it.slots.map(s => ({ ...s })) } : { name: '', col: 'rose', slots: [{ k: uid(), label: 'Abend', time: '21:00' }] };
+    const name = h('input', { class: 'field', type: 'text', placeholder: 'Name, z. B. Melatonin', maxlength: '40', value: draft.name });
+    const slotBox = h('div', { class: 'rslotedit' }), cols = h('div', { class: 'rcols' });
+    const drawSlots = () => {
+      slotBox.textContent = '';
+      draft.slots.forEach((s, i) => {
+        const lab = h('input', { class: 'field', type: 'text', maxlength: '16', value: s.label, placeholder: 'Bezeichnung' }), tim = h('input', { class: 'field', type: 'time', value: s.time });
+        lab.oninput = () => { s.label = lab.value; }; tim.oninput = () => { s.time = tim.value; };
+        slotBox.append(h('div', { class: 'rsl' }, lab, tim, draft.slots.length > 1 ? h('button', { class: 'adj', type: 'button', 'aria-label': 'Zeitpunkt entfernen', onclick: () => { draft.slots.splice(i, 1); drawSlots(); } }, '−') : null));
+      });
+      if (draft.slots.length < 4) slotBox.append(h('button', { class: 'linkbtn', type: 'button', onclick: () => { draft.slots.push({ k: uid(), label: 'Zeitpunkt', time: '12:00' }); drawSlots(); } }, '+ weiterer Zeitpunkt'));
+    };
+    const drawCols = () => { cols.textContent = ''; for (const [k, rgb] of Object.entries(RT_COL)) cols.append(h('button', { class: 'rcol' + (draft.col === k ? ' on' : ''), type: 'button', 'aria-label': k, style: 'background:rgb(' + rgb.join(',') + ')', onclick: () => { draft.col = k; drawCols(); } })); };
+    drawSlots(); drawCols();
+    const err = h('div', { class: 'err' });
+    const save = h('button', { class: 'btn', type: 'button', onclick: async () => {
+      draft.name = name.value.trim(); if (!draft.name) { err.textContent = 'Bitte einen Namen eingeben.'; return; }
+      draft.slots = draft.slots.filter(s => /^\d\d:\d\d$/.test(s.time)).map(s => ({ k: s.k, label: (s.label || 'Zeitpunkt').trim().slice(0, 16), time: s.time }));
+      if (!draft.slots.length) { err.textContent = 'Mindestens ein Zeitpunkt mit Uhrzeit.'; return; }
+      if (it) Object.assign(it, draft); else { const n = { id: uid(), ...draft }; R.items.push(n); R.sel = n.id; }
+      await Vault.save(); routineView();
+    } }, 'Speichern');
+    let arm = 0;
+    const del = it ? h('button', { class: 'btn ghost', type: 'button', onclick: async e => {
+      if (Date.now() - arm > 3000) { arm = Date.now(); e.currentTarget.textContent = 'Nochmal tippen – Verlauf wird gelöscht'; return; }
+      R.items.splice(R.items.indexOf(it), 1); for (const day of Object.values(R.log)) delete day[it.id]; await Vault.save(); routineView();
+    } }, 'Löschen') : null;
+    show(h('div', { class: 'room r-routine' }, h('button', { class: 'back', type: 'button', onclick: () => routineView() }, '‹ Routine'),
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, it ? 'Bearbeiten' : 'Neue Routine'), h('p', {}, 'Name, Zeitpunkte und Farbe'))),
+      h('div', { class: 'sec' }, h('h2', {}, 'Name')), name, h('div', { class: 'sec' }, h('h2', {}, 'Zeitpunkte')), slotBox, h('div', { class: 'sec' }, h('h2', {}, 'Farbe')), cols, err, save, del));
+  }
+
   /* ---------- Konsole ---------- */
   const con = $('con'), out = $('out'), cmd = $('cmd');
   function print(t, cls) { const d = h('div', { class: 'l' + (cls ? ' ' + cls : '') }, t); out.append(d); requestAnimationFrame(() => { $('cscroll').scrollTop = 1e9; }); return d; }
@@ -654,7 +926,7 @@
   });
   function help() {
     print('Befehle:', 'pk');
-    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['abos', 'Abo-Übersicht'], ['standort', 'iPhone-Standort (nur PC)'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
+    [['notizen', 'alle Notizen'], ['neu', 'neue Notiz'], ['gebet', 'Gebetszeiten & Qibla'], ['routine', 'Routine abhaken'], ['abos', 'Abo-Übersicht'], ['standort', 'iPhone-Standort (nur PC)'], ['such <wort>', 'in Notizen suchen'], ['dateien', 'Dateien-Raum öffnen'], ['info', 'Sicherheitsdaten'],
      ['passwort', 'neue Labor-Passphrase'], ['sperren', 'sofort sperren'], ['cls', 'leeren'], ['zerstoeren', 'Labor-Tresor endgültig löschen'], ['raum-zerstoeren', 'Dateien-Raum endgültig löschen']]
       .forEach(([c, d]) => print('  ' + c.padEnd(16) + d));
   }
@@ -668,6 +940,8 @@
       case 'such': case 'suche': if (!arg) { print('such <wort>', 'dim'); break; } notes().filter(n => (n.t + ' ' + n.b).toLowerCase().includes(arg)).forEach(n => print('  · ' + (n.t || n.b.split('\n')[0]).slice(0, 50))); break;
       case 'dateien': con.hidden = true; $('appv').hidden = false; filesView(); break;
       case 'abos': con.hidden = true; $('appv').hidden = false; aboView(); break;
+      case 'gebet': case 'qibla': con.hidden = true; $('appv').hidden = false; prayerView(0); break;
+      case 'routine': con.hidden = true; $('appv').hidden = false; routineView(); break;
       case 'standort': con.hidden = true; $('appv').hidden = false; standortView(); break;
       case 'info': {
         const i = await Vault.info(), fi = await FileVault.info();
